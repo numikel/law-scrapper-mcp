@@ -16,6 +16,8 @@ SECURITY_FLOORS = {
     "opentelemetry-api": "1.45.2",
     # GHSA-mmhr-3c5m-f64f (fixed in 4.0), GHSA-7g44-g9rc-x53w and GHSA-6655-6qjp-jx7x (3.0.2).
     "soupsieve": "4.0",
+    # Dev-only (pip-audit -> cachecontrol[filecache]); 4.3.0 clears 30 advisories against 4.2.4.
+    "filelock": "4.3.0",
 }
 
 # The floors among them whose advisory can be triggered through this server. An override protects

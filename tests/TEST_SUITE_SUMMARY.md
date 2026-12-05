@@ -2,7 +2,7 @@
 
 ## Overview
 
-Test suite for Law Scrapper MCP v4.5.3, covering models, services, stores, the Sejm API
+Test suite for Law Scrapper MCP v4.5.4, covering models, services, stores, the Sejm API
 client and its egress controls, authentication, the HTTP surface, the 13 tools, pagination
 contracts, and the real MCP transports.
 
@@ -116,10 +116,10 @@ tests/
 │   ├── test_act_service_offload.py     # Size limit on act loading, refusal while streaming, conversion off the event loop
 │   ├── test_auth_settings_validation.py# Startup validation binding a remote bind address to an auth mode; bearer scope rejection
 │   ├── test_cache.py                   # TTLCache: get/set, TTL expiry, LRU eviction, concurrent access
-│   ├── test_ci_module_gates.py         # Module code gets core's gates: the `changes` filter covers `modules/**`, `lint` and `modules` jobs in ci.yml, the `test` job stays core-only, every action SHA-pinned (ci.yml and release.yml), `check_release.py` mirrors the module commands and the package build; the `packages` job builds, installs and checks the release wheels, release.yml validates and builds through `check_release.py`, every setup-uv step pins the Dockerfile's uv, `audit` covers module dependencies, the filter starts on `scripts/**` and release.yml, the `docker` job checks the installed packages and that modules are off by default and turn on with `-*,<name>`
+│   ├── test_ci_module_gates.py         # Module code gets core's gates: the `changes` filter covers `modules/**`, `lint` and `modules` jobs in ci.yml, the `test` job stays core-only, every action SHA-pinned (ci.yml and release.yml), `check_release.py` mirrors the module commands and the package build; the `packages` job builds, installs and checks the release wheels, release.yml validates and builds through `check_release.py`, every setup-uv step pins the Dockerfile's uv and enables `require-checksums: true`, `audit` covers module dependencies, the filter starts on `scripts/**` and release.yml, the `docker` job checks the installed packages and that modules are off by default and turn on with `-*,<name>`
 │   ├── test_config.py                  # Settings defaults, env parsing, validation bounds (rate, pause, log_level, shutdown_grace), pattern limits; `LAW_MCP_CONTACT` (URL or e-mail, ASCII, 200 characters, empty refused, input never echoed) and the default-contact startup warning
 │   ├── test_config_helpers.py          # `_host_of` and `is_loopback_entry`: schemes, ports, bracketed IPv6
-│   ├── test_content_processor.py       # HTML→Markdown, PDF→text, section indexing; exact Markdown for `<br>` in judgments, headings and table cells; the converter matches no CSS selector (every `soupsieve` entry point refused, with a positive control), so a `soupsieve` release cannot change the Markdown
+│   ├── test_content_processor.py       # HTML→Markdown, PDF→text, section indexing; exact Markdown for `<br>` in judgments, headings and table cells; `<pre>` indentation and linear-time whitespace conversion (`markdownify` 1.2.4); the converter matches no CSS selector (every `soupsieve` entry point refused, with a positive control), so a `soupsieve` release cannot change the Markdown
 │   ├── test_context.py                 # Typed AppContext: every lifespan dependency declared, frozen, reachable via `get_app_context`; `module_state` is the last, defaulted field
 │   ├── test_coverage_fixtures.py       # Facts the DU/MP and journal coverage providers rest on, pinned to the 2026-11-08 recordings (`fixtures/sejm/`, the fourth session of `fixtures/edziennik/`): what a measurement reads, and that the journal provider never trusts the first item of a page
 │   ├── test_coverage_gap.py            # The act coverage-gap rule (year gap, freshness gap over 30 days, exactly 30 not a gap), its Polish texts and fallback note, and how the search path carries the message into the hints

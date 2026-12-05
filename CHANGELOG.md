@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.4] - 2026-12-05
+
+See [docs/changelogs/v4.5.4.md](docs/changelogs/v4.5.4.md) for details.
+
+- **Dependencies** — Dependabot updates #114 and #116 in one change: `httpx` 0.29.0, `pydantic`
+  2.14.4 (`pydantic-core` 2.50.5), `pydantic-settings` 2.16.3, `markdownify` 1.2.4 (dropping `six`),
+  `pdfplumber` 0.11.11 (`pypdfium2` 5.15.2), `uvicorn` 0.55.0, `httpx2`/`httpcore2` 2.16.2,
+  `pytest-asyncio` 1.5.0 and `ruff` 0.17.6. Dependency floors in `pyproject.toml` are unchanged, and
+  `tools/list` and tool results are byte-identical before and after.
+- **CI & Workflows** — `astral-sh/setup-uv` moves from v10.3.3 to v10.4.0 (commit-SHA pinned) across
+  `ci.yml` and `release.yml`, with `require-checksums: true` enabled on every step.
+- **Tests** — regression tests for `markdownify` 1.2.4 `<pre>` indentation and linear-time whitespace
+  processing, plus a CI policy test enforcing `require-checksums: true` on every `setup-uv` step.
+
 ## [4.5.3] - 2026-11-23
 
 See [docs/changelogs/v4.5.3.md](docs/changelogs/v4.5.3.md) for details.

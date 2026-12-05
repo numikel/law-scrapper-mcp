@@ -212,6 +212,49 @@ def test_the_setup_uv_helper_sees_a_missing_pin() -> None:
     assert setup_uv_versions(unpinned) == [None]
 
 
+def setup_uv_require_checksums(workflow: str) -> list[bool]:
+    """For every setup-uv step, whether it sets `require-checksums: true`."""
+    lines = workflow.splitlines()
+    flags: list[bool] = []
+    for index, line in enumerate(lines):
+        if "uses: astral-sh/setup-uv@" not in line:
+            continue
+        found = False
+        for following in lines[index + 1 :]:
+            if following.strip().startswith("- ") or JOB_HEADER.match(following):
+                break
+            if re.match(r"\s*require-checksums:\s*true\s*$", following):
+                found = True
+        flags.append(found)
+    return flags
+
+
+def test_every_setup_uv_step_requires_checksums() -> None:
+    for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT)):
+        flags = setup_uv_require_checksums(workflow)
+        assert flags, f"{name} has no setup-uv step"
+        assert flags == [True] * len(flags), name
+
+
+def test_the_setup_uv_checksum_helper_sees_a_missing_flag() -> None:
+    missing = (
+        "      - name: Install uv\n"
+        "        uses: astral-sh/setup-uv@abc\n"
+        "        with:\n"
+        '          version: "0.12.22"\n'
+        "          enable-cache: true\n"
+    )
+    disabled = (
+        "      - name: Install uv\n"
+        "        uses: astral-sh/setup-uv@abc\n"
+        "        with:\n"
+        "          require-checksums: false\n"
+    )
+
+    assert setup_uv_require_checksums(missing) == [False]
+    assert setup_uv_require_checksums(disabled) == [False]
+
+
 def test_the_packages_job_builds_installs_and_checks_the_release_on_every_pr() -> None:
     block = job_block(CI_TEXT, "packages")
     commands = run_lines(block)

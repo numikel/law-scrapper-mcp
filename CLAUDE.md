@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Law Scrapper MCP v4.5.3 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.3.0`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
+Law Scrapper MCP v4.5.4 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.3.0`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
 
 ## Development commands
 
@@ -45,6 +45,9 @@ there. Policy tests that fail on edits outside `src/`:
   renaming a tool means editing the README
 - `test_dependency_policy.py` — `mcp[cli]` stays pinned with `==`, `pyjwt` and `uvicorn` stay direct
   dependencies, no `fastmcp` anywhere
+- `test_ci_module_gates.py` — every GitHub Action in `ci.yml` and `release.yml` stays pinned to a
+  full commit SHA, and every `astral-sh/setup-uv` step pins the `Dockerfile` `uv` version with
+  `require-checksums: true`
 
 Module tests never reach the network. Each module's `tests/conftest.py` carries an autouse guard that fails
 any lookup of a non-local host (pattern: `modules/voivodeship-journals/tests/conftest.py`), added in the

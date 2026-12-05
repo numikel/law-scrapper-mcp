@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -102,6 +103,56 @@ class TestLineBreaks:
         md = content_processor.html_to_markdown("<table><tr><td>poz. 1<br>DU/2024/1</td><td>x</td></tr></table>")
 
         assert md == "|  |  |\n| --- | --- |\n| poz. 1 DU/2024/1 | x |"
+
+
+class TestPreAndWhitespace:
+    """`markdownify` 1.2.4 reworked `<pre>` whitespace stripping (#287) and replaced quadratic
+    newline/whitespace regex backtracking (#296). These tests pin `<pre>` indentation for legal
+    schedules/formulas and guard against polynomial slowdowns on whitespace-heavy act HTML."""
+
+    def test_pre_block_preserves_inner_indentation_and_content(self, content_processor: ContentProcessor) -> None:
+        """A `<pre>` block between paragraphs keeps its inner indentation and neighboring paragraphs."""
+        html = (
+            "<p>Załącznik nr 1</p>"
+            "<pre>\n"
+            "  Poz.  Stawka\n"
+            "    1.   23%\n"
+            "    2.    8%\n"
+            "</pre>"
+            "<p>Art. 2. Przepis końcowy.</p>"
+        )
+
+        md = content_processor.html_to_markdown(html)
+
+        assert md == (
+            "Załącznik nr 1\n\n```\n  Poz.  Stawka\n    1.   23%\n    2.    8%\n```\n\nArt. 2. Przepis końcowy."
+        )
+
+    def test_pre_block_with_heavy_leading_and_trailing_whitespace_completes_linearly(
+        self, content_processor: ContentProcessor
+    ) -> None:
+        """Heavy leading/trailing spaces and newlines in `<pre>` must convert in linear time (#287)."""
+        html = f"<pre>{'\n' * 500}{' ' * 4000}Art. 1. Wzór\n    pozycja 1{'\n' * 500}{' ' * 4000}</pre>"
+
+        start = time.perf_counter()
+        md = content_processor.html_to_markdown(html)
+        elapsed = time.perf_counter() - start
+
+        assert elapsed < 1.0
+        assert md.startswith("```\n")
+        assert md.endswith("pozycja 1\n```")
+        assert "Art. 1. Wzór\n    pozycja 1" in md
+
+    def test_repeated_newline_whitespace_completes_linearly(self, content_processor: ContentProcessor) -> None:
+        """Thousands of repeated `' \\n'` sequences and space runs must collapse quickly (#296)."""
+        html = f"<p>Art. 1.{' \n' * 4000}ust. 1.{' ' * 4000}Art. 2.</p>"
+
+        start = time.perf_counter()
+        md = content_processor.html_to_markdown(html)
+        elapsed = time.perf_counter() - start
+
+        assert elapsed < 1.0
+        assert md == "Art. 1.\nust. 1. Art. 2."
 
 
 class TestNoCssSelectors:

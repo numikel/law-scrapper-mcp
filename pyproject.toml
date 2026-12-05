@@ -1,6 +1,6 @@
 [project]
 name = "law-scrapper-mcp"
-version = "4.5.3"
+version = "4.5.4"
 description = "LawScrapper MCP is an MCP server to monitoring and fetching Polish law acts published by the Polish Sejm, filters them by topic. Then with AI you can summarizes their content using an LLM."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -78,6 +78,9 @@ override-dependencies = [
     # GHSA-6655-6qjp-jx7x. The converter matches no CSS selector, so the major
     # version changes nothing here (tests/unit/test_content_processor.py).
     "soupsieve>=4.0",
+    # cachecontrol[filecache] (dev-only, through pip-audit) pulls filelock; 4.3.0
+    # clears the 30 advisories pip-audit reports against 4.2.4 (CVE-2026-144333..405).
+    "filelock>=4.3.0",
 ]
 
 # Source modules live in modules/<source>/ as workspace members. A plain `uv sync` installs only the

@@ -99,6 +99,7 @@ _EGRESS_BANDS = {
     "api_rate_burst": "1-1000",
     "api_max_server_pause": "0-600 (powyżej zera)",
     "api_max_attempts": "1-20",
+    "api_waf_cooldown": "0-86400",
 }
 
 
@@ -114,7 +115,14 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 7683
 
-    @field_validator("api_rate_per_second", "api_rate_burst", "api_max_server_pause", "api_max_attempts", mode="wrap")
+    @field_validator(
+        "api_rate_per_second",
+        "api_rate_burst",
+        "api_max_server_pause",
+        "api_max_attempts",
+        "api_waf_cooldown",
+        mode="wrap",
+    )
     @classmethod
     def _describe_egress_bounds(
         cls, value: object, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
@@ -322,6 +330,8 @@ class Settings(BaseSettings):
     # `backoff` exponent guard, never the API.
     api_max_attempts: int = Field(default=3, ge=1, le=20)
     api_retry_budget: float = Field(default=45.0, gt=0)
+    # Cooldown in seconds for an endpoint scope rejected by an upstream WAF (0 disables cooldown).
+    api_waf_cooldown: float = Field(default=3600.0, ge=0.0, le=86400.0, allow_inf_nan=False)
 
     # Cache TTL (seconds)
     cache_metadata_ttl: int = 86400
@@ -397,7 +407,7 @@ class Settings(BaseSettings):
 
     # Server info
     server_name: str = "law-scrapper-mcp"
-    server_version: str = "4.5.4"
+    server_version: str = "4.6.0"
     # The operator's contact in the identity header (FR-016). The default is the project
     # repository; `log_default_contact_warning` nudges HTTP deployments to replace it.
     contact: str = USER_AGENT_CONTACT

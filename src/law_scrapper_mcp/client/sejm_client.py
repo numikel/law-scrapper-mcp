@@ -46,6 +46,7 @@ class SejmApiClient(EgressClient):
         max_server_pause: float = 60.0,
         rate_limiter: RateLimiter | None = None,
         clock: Callable[[], float] = monotonic,
+        waf_cooldown: float = 3600.0,
     ):
         super().__init__(
             host=EgressHost(
@@ -68,6 +69,7 @@ class SejmApiClient(EgressClient):
             max_server_pause=max_server_pause,
             rate_limiter=rate_limiter,
             clock=clock,
+            waf_cooldown=waf_cooldown,
         )
 
     async def get_act(self, publisher: str, year: int, pos: int) -> dict[str, Any]:

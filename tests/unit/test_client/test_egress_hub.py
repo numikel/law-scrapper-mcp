@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -20,6 +21,7 @@ from law_scrapper_mcp.client.egress import (
 )
 from law_scrapper_mcp.client.exceptions import EgressConfigError
 from law_scrapper_mcp.client.sejm_client import SejmApiClient
+from test_client.conftest import FakeClock
 
 CORE_AGENT = "law-scrapper-mcp/4.4.2 (+https://example.test/repo)"
 SAOS = CallerIdentity("law-scrapper-saos", "0.1.0")
@@ -272,8 +274,9 @@ def test_source_states_lists_name_and_state_in_registration_order() -> None:
     )
 
 
-def test_source_states_exposes_only_a_name_and_a_state() -> None:
-    assert set(SourceState.__dataclass_fields__) == {"name", "circuit_state"}
+def test_source_states_exposes_only_name_circuit_state_and_waf_cooldown() -> None:
+    """SourceState exposes only the public health fields: name, circuit state, and WAF cooldown."""
+    assert set(SourceState.__dataclass_fields__) == {"name", "circuit_state", "waf_blocked_until"}
 
 
 def test_source_states_reports_an_open_breaker_without_moving_it() -> None:
@@ -285,6 +288,33 @@ def test_source_states_reports_an_open_breaker_without_moving_it() -> None:
 
     assert hub.source_states() == (SourceState("SAOS", CircuitState.OPEN),)
     assert hub.source_states() == (SourceState("SAOS", CircuitState.OPEN),)
+
+
+def test_source_states_reports_waf_cooldown_until_expiry_without_side_effects(clock: FakeClock) -> None:
+    """`source_states()` surfaces active WAF cooldown as UTC ISO-8601 and clears it once expired without mutating."""
+    hub = EgressHub(
+        TTLCache(max_entries=50),
+        EgressDefaults(user_agent=CORE_AGENT, waf_cooldown=600.0),
+        clock=clock,
+    )
+    client = hub.client_for(EgressHost(name="SAOS", base_url=SAOS_URL), SAOS)
+    client._waf_cooldown.record_block("search/judgments")
+
+    states = hub.source_states()
+    assert len(states) == 1
+    assert states[0].name == "SAOS"
+    assert states[0].circuit_state == CircuitState.CLOSED
+    blocked_until = states[0].waf_blocked_until
+    assert blocked_until is not None
+    assert blocked_until.endswith("Z")
+    assert datetime.fromisoformat(blocked_until).tzinfo == UTC
+    # Repeated reads stay identical and side-effect-free.
+    assert hub.source_states() == states
+
+    clock.now += 600.0
+    before_read = dict(client._waf_cooldown._blocked)
+    assert hub.source_states() == (SourceState("SAOS", CircuitState.CLOSED, None),)
+    assert dict(client._waf_cooldown._blocked) == before_read
 
 
 # --- close -------------------------------------------------------------------------------

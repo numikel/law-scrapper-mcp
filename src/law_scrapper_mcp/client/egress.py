@@ -33,9 +33,17 @@ from law_scrapper_mcp.client.exceptions import (
     EgressRedirectRefusedError,
     ResponseTooLargeError,
     SejmApiError,
+    UpstreamBlockedError,
 )
 from law_scrapper_mcp.client.failure_policy import backoff, classify_failure
 from law_scrapper_mcp.client.rate_limiter import EgressPaceDeadlineError, RateLimiter
+from law_scrapper_mcp.client.waf import (
+    WafCooldownTracker,
+    detect_waf_block,
+    is_json_content_type,
+    media_type_of,
+    normalize_waf_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +262,7 @@ class EgressClient:
         max_server_pause: float = 60.0,
         rate_limiter: RateLimiter | None = None,
         clock: Callable[[], float] = monotonic,
+        waf_cooldown: float = 3600.0,
     ):
         self._host = host
         self._base_url = host.base_url
@@ -282,6 +291,7 @@ class EgressClient:
             )
         self._rate_limiter = rate_limiter
         self._clock = rate_limiter.clock
+        self._waf_cooldown = WafCooldownTracker(cooldown_seconds=waf_cooldown, clock=self._clock)
         self._max_attempts = max_attempts
         self._retry_budget = retry_budget
         self._user_agent = user_agent
@@ -301,6 +311,11 @@ class EgressClient:
     def circuit_state(self) -> CircuitState:
         """State of this host's breaker; reading it has no side effects."""
         return self._circuit_breaker.state
+
+    @property
+    def waf_blocked_until(self) -> str | None:
+        """Latest active WAF cooldown expiry as UTC ISO-8601, or `None`; reading it has no side effects."""
+        return self._waf_cooldown.active_blocked_until()
 
     async def _enforce_origin(self, request: httpx.Request) -> None:
         """Request hook: refuse any hop that would leave this client's own origin.
@@ -472,8 +487,23 @@ class EgressClient:
                 mistake our own policy for an upstream failure.
             ResponseTooLargeError: When the body exceeds `max_bytes`. Passes through on
                 the same terms: neither retried nor booked against the breaker.
+            UpstreamBlockedError: When the path scope is in WAF cooldown or the upstream
+                answers with a WAF block page. Neither retried nor booked as a breaker
+                failure or success.
             httpx.HTTPError: The last error once attempts or budget run out.
         """
+        scope = normalize_waf_scope(path)
+        remaining = self._waf_cooldown.remaining(scope)
+        if remaining is not None:
+            raise UpstreamBlockedError(
+                f"Upstream {self._host.name} scope {scope!r} is in WAF cooldown",
+                status_code=200,
+                url=f"{self._base_url}/{path.lstrip('/')}",
+                source=self._host.name,
+                scope=scope,
+                retry_after=remaining,
+            )
+
         deadline = self._clock() + self._retry_budget
         throttled = False
         breaker_failure_seen = False
@@ -496,6 +526,26 @@ class EgressClient:
                 response = await self._send(
                     method, path, request_class=request_class, deadline=deadline, max_bytes=max_bytes, **kwargs
                 )
+                waf = detect_waf_block(response)
+                if waf is not None:
+                    self._waf_cooldown.record_block(scope)
+                    logger.warning(
+                        "Upstream %s rejected %s %s via WAF (scope=%s, support_id=%s, cooldown=%ss)",
+                        self._host.name,
+                        method,
+                        path,
+                        scope,
+                        waf.support_id or "none",
+                        round(self._waf_cooldown.cooldown_seconds),
+                    )
+                    raise UpstreamBlockedError(
+                        f"Upstream {self._host.name} rejected request via WAF",
+                        status_code=response.status_code,
+                        url=str(response.url),
+                        source=self._host.name,
+                        support_id=waf.support_id,
+                        scope=scope,
+                    )
             except httpx.HTTPError as exc:
                 verdict = classify_failure(exc)
                 if verdict.retry_after is not None:
@@ -676,7 +726,23 @@ class EgressClient:
         response = await self._request("GET", path, max_bytes=max_bytes, params=params)
         if none_on_no_content and response.status_code == 204:
             return None
-        data = response.json()
+        raw_ct = response.headers.get("content-type")
+        if not is_json_content_type(raw_ct):
+            raise SejmApiError(
+                f"HTTP {response.status_code}: unexpected Content-Type {media_type_of(raw_ct)!r}",
+                status_code=response.status_code,
+                url=str(response.url),
+                source=self._host.name,
+            )
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise SejmApiError(
+                f"HTTP {response.status_code}: invalid JSON response",
+                status_code=response.status_code,
+                url=str(response.url),
+                source=self._host.name,
+            ) from exc
 
         if cache_key is not None and cache_ttl is not None:
             await self._cache.set(cache_key, data, cache_ttl, namespace=self._origin)
@@ -706,19 +772,28 @@ class EgressClient:
         )
         return response.text
 
-    async def get_bytes(self, path: str, *, max_bytes: int | None = None) -> bytes:
+    async def get_bytes(
+        self,
+        path: str,
+        *,
+        max_bytes: int | None = None,
+        expected_magic: bytes | None = None,
+    ) -> bytes:
         """Get binary response from API.
 
         Args:
             path: URL path
             max_bytes: Byte budget for the body, enforced while it streams in;
                 `None` reads it whole.
+            expected_magic: Optional leading byte signature (e.g., `b"%PDF-"`) the payload
+                must start with; raises `SejmApiError` if missing.
 
         Returns:
             Response bytes
 
         Raises:
             ResponseTooLargeError: The body exceeds `max_bytes`.
+            SejmApiError: The body does not start with `expected_magic`.
         """
         response = await self._request(
             "GET",
@@ -727,7 +802,15 @@ class EgressClient:
             max_bytes=max_bytes,
             headers={"Accept": "application/pdf, application/octet-stream, */*"},
         )
-        return response.content
+        content = response.content
+        if expected_magic is not None and not content.startswith(expected_magic):
+            raise SejmApiError(
+                f"HTTP {response.status_code}: binary payload missing expected signature",
+                status_code=response.status_code,
+                url=str(response.url),
+                source=self._host.name,
+            )
+        return content
 
 
 @dataclass(frozen=True, slots=True)
@@ -751,14 +834,16 @@ class EgressDefaults:
     failure_threshold: int = 5
     recovery_timeout: float = 60.0
     half_open_max_calls: int = 3
+    waf_cooldown: float = 3600.0
 
 
 @dataclass(frozen=True, slots=True)
 class SourceState:
-    """What the health route may say about one source: its name and breaker state, nothing else."""
+    """What the health route may say about one source: its name, breaker state, and WAF cooldown."""
 
     name: str
     circuit_state: CircuitState
+    waf_blocked_until: str | None = None
 
 
 class EgressHub:
@@ -835,6 +920,7 @@ class EgressHub:
             rate_burst=host.rate_burst if host.rate_burst is not None else defaults.rate_burst,
             max_server_pause=defaults.max_server_pause,
             clock=self._clock,
+            waf_cooldown=defaults.waf_cooldown,
         )
         self._clients[client_origin] = client
         self._owned.append(client)
@@ -852,12 +938,15 @@ class EgressHub:
         self._clients[client.origin] = client
 
     def source_states(self) -> tuple[SourceState, ...]:
-        """Name and breaker state of every registered host, in registration order.
+        """Name, breaker state, and WAF cooldown of every registered host, in registration order.
 
-        Reading the breaker's `state` has no side effects, so a health probe never moves a
-        breaker.
+        Reading the breaker's `state` and WAF cooldown has no side effects, so a health probe
+        never mutates state.
         """
-        return tuple(SourceState(client.host.name, client.circuit_state) for client in self._clients.values())
+        return tuple(
+            SourceState(client.host.name, client.circuit_state, client.waf_blocked_until)
+            for client in self._clients.values()
+        )
 
     async def close(self) -> None:
         """Close the clients created by `client_for`, whatever happens to any single one.

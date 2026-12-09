@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -158,3 +160,71 @@ def test_set_without_a_hub_keeps_working_and_lists_no_sources(client: TestClient
 
     assert body["upstream"]["circuit_state"] == "closed"
     assert body["sources"] == []
+
+
+class _FakeClock:
+    def __init__(self, now: float = 100.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_health_reports_waf_blocked_until_only_for_the_blocked_source(client: TestClient) -> None:
+    clock = _FakeClock()
+    hub = EgressHub(
+        TTLCache(max_entries=10),
+        EgressDefaults(user_agent="law-scrapper-mcp/test", waf_cooldown=600.0),
+        clock=clock,
+    )
+    sejm_client = SejmApiClient(cache=TTLCache(max_entries=10), clock=clock, waf_cooldown=600.0)
+    hub.adopt(sejm_client)
+    hub.client_for(
+        EgressHost(name="SAOS", base_url="https://saos.example.test/api"),
+        CallerIdentity("law-scrapper-saos", "0.1.0"),
+    )
+    sejm_client._waf_cooldown.record_block("acts/search")
+    server_module._health_state.set(CircuitBreaker(), hub)
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    sejm_entry, saos_entry = body["sources"]
+    assert set(sejm_entry) == {"name", "circuit_state", "waf_blocked_until"}
+    assert sejm_entry["name"] == "api.sejm.gov.pl"
+    assert sejm_entry["circuit_state"] == "closed"
+    blocked_until = sejm_entry["waf_blocked_until"]
+    assert isinstance(blocked_until, str)
+    assert blocked_until.endswith("Z")
+    datetime.fromisoformat(blocked_until)
+    assert saos_entry == {"name": "SAOS", "circuit_state": "closed"}
+
+
+def test_health_omits_waf_blocked_until_after_cooldown_expires(client: TestClient) -> None:
+    clock = _FakeClock()
+    hub = EgressHub(
+        TTLCache(max_entries=10),
+        EgressDefaults(user_agent="law-scrapper-mcp/test", waf_cooldown=600.0),
+        clock=clock,
+    )
+    sejm_client = SejmApiClient(cache=TTLCache(max_entries=10), clock=clock, waf_cooldown=600.0)
+    hub.adopt(sejm_client)
+    hub.client_for(
+        EgressHost(name="SAOS", base_url="https://saos.example.test/api"),
+        CallerIdentity("law-scrapper-saos", "0.1.0"),
+    )
+    sejm_client._waf_cooldown.record_block("acts/search")
+    server_module._health_state.set(CircuitBreaker(), hub)
+
+    assert "waf_blocked_until" in client.get("/health").json()["sources"][0]
+
+    clock.now += 601.0
+
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["sources"] == [
+        {"name": "api.sejm.gov.pl", "circuit_state": "closed"},
+        {"name": "SAOS", "circuit_state": "closed"},
+    ]

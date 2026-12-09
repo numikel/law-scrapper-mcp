@@ -4,11 +4,14 @@ A comprehensive Model Context Protocol (MCP) server for accessing and analyzing 
 
 ![Python version](https://img.shields.io/badge/python-3.13+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Version](https://img.shields.io/badge/version-4.5.4-orange.svg)
+![Version](https://img.shields.io/badge/version-4.6.0-orange.svg)
 
 <a href="https://glama.ai/mcp/servers/@numikel/law-scrapper-mcp">
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@numikel/law-scrapper-mcp/badge" alt="Law Scrapper MCP server" />
 </a>
+
+> [!NOTE]
+> **Service availability (Sejm API WAF notice):** `api.sejm.gov.pl` enforces network-level WAF rules that may temporarily reject listing, search, change-tracking, and some metadata endpoints (`search_legal_acts`, `browse_acts`, `track_legal_changes`, and `publishers`/`statuses` in `get_system_metadata`). Single-act tools (`get_act_details`, `compare_acts`, `analyze_act_relationships`, and content loading for a known ELI) as well as independent source modules (`saos`, `voivodeship-journals`) continue to work normally. The server respects upstream network restrictions (no `User-Agent` spoofing, no IP rotation, no WAF retry loops), pauses rejected endpoint scopes for `LAW_MCP_API_WAF_COOLDOWN` seconds, and reports active cooldowns via `/health`.
 
 ## Features
 
@@ -209,6 +212,7 @@ The list-valued settings — `LAW_MCP_ALLOWED_HOSTS`, `LAW_MCP_ALLOWED_ORIGINS`,
 | `LAW_MCP_API_MAX_SERVER_PAUSE` | `60.0` | Longest pause, in seconds, that a `Retry-After` sent by the Sejm API may hold all outbound traffic; a larger header value is clamped to this and logged. Accepted range above `0` up to `600` |
 | `LAW_MCP_API_MAX_ATTEMPTS` | `3` | Attempts per operation, retries included; accepted range `1`–`20` |
 | `LAW_MCP_API_RETRY_BUDGET` | `45.0` | Seconds the retry sequence of one operation may plan to wait |
+| `LAW_MCP_API_WAF_COOLDOWN` | `3600` | Cooldown in seconds for an endpoint scope rejected by an upstream WAF before retrying; 0 disables the cooldown. Accepted range 0–86400 |
 | `LAW_MCP_CACHE_METADATA_TTL` | `86400` | Metadata cache TTL (24 hours) |
 | `LAW_MCP_CACHE_SEARCH_TTL` | `600` | Search results cache TTL (10 minutes) |
 | `LAW_MCP_CACHE_BROWSE_TTL` | `3600` | Browse results cache TTL (1 hour) |
@@ -693,6 +697,9 @@ law-scrapper-mcp/
 │   │   └── tool_outputs.py     # Tool output models
 │   ├── client/                  # HTTP client
 │   │   ├── sejm_client.py      # AsyncClient with retry and circuit breaker
+│   │   ├── egress.py           # Outbound request pacing, retries, and WAF guard
+│   │   ├── failure_policy.py   # Retry classification and wait-budget policy
+│   │   ├── waf.py              # Upstream WAF block detection and scope cooldown
 │   │   ├── cache.py            # Async TTL cache implementation
 │   │   ├── circuit_breaker.py  # Circuit breaker for API protection
 │   │   └── exceptions.py       # Custom exceptions (Polish messages)
@@ -739,7 +746,7 @@ The server binds `127.0.0.1` by default; binding beyond loopback (as Docker port
 
 One deliberate difference from the pre-3.0.0 server: the SDK applies this validation inside the Streamable HTTP app, not as whole-app middleware, so `/health` is **not** covered by the allowlist and answers any `Host`. That is what keeps container healthchecks working when they connect by container name or bridge IP, but it also means `/health` discloses the server name and version — and, since it now also reports the circuit breaker's `circuit_state` and `failure_count`, the health of the Sejm API integration — to anything that can reach the published port. FastMCP guarded `/health` too. Restrict the published port, or front it with a proxy, if that disclosure matters to you.
 
-**Health contract:** the response body carries an `upstream` object. `upstream.circuit_state` is `closed`, `open`, `half_open`, or `unknown` before the lifespan has started (or after it has been torn down) — in that `unknown` case `upstream.failure_count` is omitted entirely; otherwise it sits alongside `circuit_state`. `/health` still answers `200` while the breaker is `open`: restarting the container cannot repair an outage of api.sejm.gov.pl, and under `restart: unless-stopped` a `503` would turn someone else's outage into a restart loop.
+**Health contract:** the response body carries an `upstream` object. `upstream.circuit_state` is `closed`, `open`, `half_open`, or `unknown` before the lifespan has started (or after it has been torn down) — in that `unknown` case `upstream.failure_count` is omitted entirely; otherwise it sits alongside `circuit_state`. Each entry in `sources` carries `name` and `circuit_state`, plus `waf_blocked_until` (UTC ISO-8601 timestamp) only while a WAF cooldown is active for that source. `/health` still answers `200` while the breaker is `open`: restarting the container cannot repair an outage of api.sejm.gov.pl, and under `restart: unless-stopped` a `503` would turn someone else's outage into a restart loop.
 
 ### Dockerfile
 

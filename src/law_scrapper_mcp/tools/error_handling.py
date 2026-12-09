@@ -21,6 +21,7 @@ from law_scrapper_mcp.client.exceptions import (
     EgressRedirectRefusedError,
     InvalidEliError,
     SejmApiError,
+    UpstreamBlockedError,
 )
 from law_scrapper_mcp.config import settings
 from law_scrapper_mcp.logging_config import request_id_var
@@ -41,6 +42,7 @@ _ERROR_CATEGORIES: dict[type[Exception], str] = {
     ContentNotAvailableError: "not_found",
     ContentTooLargeError: "content_too_large",
     ApiUnavailableError: "unavailable",
+    UpstreamBlockedError: "upstream_blocked",
     EgressRedirectRefusedError: "source_address",
     SejmApiError: "upstream",
     httpx.TimeoutException: "upstream",
@@ -84,6 +86,7 @@ _CATEGORY_GUIDANCE: dict[str, str] = {
     "content_too_large": "Ponowne wywołanie niczego nie zmieni — pobierz treść z podanego adresu.",
     "source_address": "Nie ponawiaj wywołania; zgłoś użytkownikowi lub operatorowi serwera, że konfiguracja adresu tego źródła jest błędna.",
     "source_refused": "Nie ponawiaj wywołania; zgłoś użytkownikowi lub operatorowi serwera, że źródło odmawia obsługi.",
+    "upstream_blocked": "Ponowne wywołanie teraz nie pomoże — spróbuj później.",
     "unavailable": "Ponów wywołanie za chwilę.",
     "upstream": "Ponów wywołanie za chwilę.",
     "internal": "Ponów wywołanie; jeśli błąd wraca, zgłoś go opiekunowi serwera.",
@@ -100,7 +103,9 @@ _CATEGORY_GUIDANCE: dict[str, str] = {
 #
 # `source_refused` is there for the same reason as `upstream`: its exception carries the host's
 # response body, while its public message is built from the source label and the status only.
-_REDACTED_DETAIL_CATEGORIES = frozenset({"validation", "upstream", "source_refused"})
+# `upstream_blocked` is redacted as well so raw WAF HTML, URLs and support IDs stay off ERROR
+# and public messages (only the structured `support_id=` token is emitted for operators).
+_REDACTED_DETAIL_CATEGORIES = frozenset({"validation", "upstream", "source_refused", "upstream_blocked"})
 
 # Categories whose message body is `str(exc)` and therefore unbounded in
 # length. `unavailable` is included even though its text is project-authored at
@@ -130,10 +135,11 @@ def _is_refusal(exc: Exception) -> bool:
 
     The Sejm and an exception without a source keep the legacy `upstream` text, which a
     golden test pins byte for byte. A 5xx never lands here: those are `ApiUnavailableError`.
+    A WAF block page never lands here either: those are `UpstreamBlockedError`.
     """
     return (
         isinstance(exc, SejmApiError)
-        and not isinstance(exc, ApiUnavailableError)
+        and not isinstance(exc, (ApiUnavailableError, UpstreamBlockedError))
         and getattr(exc, "status_code", None) in _REFUSAL_STATUSES
         and _named_source(exc) is not None
     )
@@ -166,6 +172,16 @@ def _upstream_message(source: str | None) -> str:
     return f"Źródło {source} nie odpowiedziało poprawnie."
 
 
+def _upstream_blocked_message(source: str | None) -> str:
+    """Body of the `upstream_blocked` category; never quotes remote HTML or support IDs."""
+    if source is None:
+        return (
+            "Źródło ELI (API Sejmu) odrzuciło zapytanie przez zabezpieczenie WAF. "
+            "Dla pojedynczych aktów o znanym identyfikatorze ELI użyj get_act_details."
+        )
+    return f"Źródło {source} odrzuciło zapytanie przez zabezpieczenie WAF."
+
+
 def _status_suffix(exc: Exception) -> str:
     """Render the HTTP status of an upstream failure, if it carries one.
 
@@ -180,6 +196,12 @@ def _source_suffix(exc: Exception) -> str:
     """` source=<name>` for a failure of a non-Sejm source, so an operator can tell which one."""
     source = _named_source(exc)
     return "" if source is None else f" source={source}"
+
+
+def _support_id_suffix(exc: Exception) -> str:
+    """Render the WAF support ID for operator logs, if present."""
+    support_id = getattr(exc, "support_id", None)
+    return "" if not support_id else f" support_id={support_id}"
 
 
 _TRUNCATION_SUFFIX = " […] (komunikat przycięty)"
@@ -245,6 +267,8 @@ def _public_message(exc: Exception, category: str) -> str:
         body = _truncate(_terminated(str(exc)))
     elif category == "upstream":
         body = _terminated(_upstream_message(source))
+    elif category == "upstream_blocked":
+        body = _terminated(_upstream_blocked_message(source))
     elif category == "source_refused":
         # Label and status only: the exception text is the host's own response.
         body = f"Źródło {source} jest niedostępne: odrzuciło zapytanie tego serwera{_status_suffix(exc)}."
@@ -252,7 +276,7 @@ def _public_message(exc: Exception, category: str) -> str:
         body = _terminated(_INTERNAL_MESSAGE)
     # After the cut, so truncation can never remove it; before the guidance, so every message
     # still ends with its category's closing sentence.
-    if source is not None and category in ("unavailable", "source_address", "source_refused"):
+    if source is not None and category in ("unavailable", "source_address", "source_refused", "upstream_blocked"):
         body = f"{body} {_OTHER_SOURCES_UNAFFECTED}"
     return f"{body} {_CATEGORY_GUIDANCE[category]}".strip()
 
@@ -272,7 +296,12 @@ def handle_tool_errors(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable
             category = _classify_error(exc)
             if category in _REDACTED_DETAIL_CATEGORIES:
                 logger.error(
-                    "Tool %s failed [%s]%s%s", func.__name__, category, _source_suffix(exc), _status_suffix(exc)
+                    "Tool %s failed [%s]%s%s%s",
+                    func.__name__,
+                    category,
+                    _source_suffix(exc),
+                    _status_suffix(exc),
+                    _support_id_suffix(exc),
                 )
                 logger.debug("Tool %s failure detail [%s]: %s", func.__name__, category, exc)
             else:

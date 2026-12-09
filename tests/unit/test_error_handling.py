@@ -14,6 +14,7 @@ from law_scrapper_mcp.client.exceptions import (
     ContentTooLargeError,
     EgressRedirectRefusedError,
     SejmApiError,
+    UpstreamBlockedError,
 )
 from law_scrapper_mcp.services.result_store import ResultSetNotFoundError, ResultSetTooLargeError
 from law_scrapper_mcp.tools.error_handling import ToolExecutionError, _classify_error, handle_tool_errors
@@ -42,6 +43,7 @@ class TestCategoryGuidance:
                 "content_too_large",
             ),
             (ApiUnavailableError("down", status_code=503), "unavailable"),
+            (UpstreamBlockedError("blocked", status_code=200, support_id="1234567890123456789"), "upstream_blocked"),
             (SejmApiError("HTTP 500: body", status_code=500), "upstream"),
             (KeyError("boom"), "internal"),
         ],
@@ -487,10 +489,12 @@ class TestCallerSourcedCategories:
     def test_caller_sourced_categories_cover_every_category_except_internal_and_upstream(self) -> None:
         from law_scrapper_mcp.tools.error_handling import _CALLER_SOURCED_CATEGORIES, _ERROR_CATEGORIES
 
-        # `source_refused` has a project-authored body (label and status only), so it never runs
+        # `source_refused` and `upstream_blocked` have project-authored bodies, so they never run
         # through the `str(exc)` branch the caller-sourced set stands for.
         all_categories = set(_ERROR_CATEGORIES.values()) | {"internal", "source_refused"}
-        assert _CALLER_SOURCED_CATEGORIES | {"internal", "upstream", "source_refused"} == all_categories
+        assert _CALLER_SOURCED_CATEGORIES | {"internal", "upstream", "source_refused", "upstream_blocked"} == (
+            all_categories
+        )
 
 
 class TestNamedSource:
@@ -768,3 +772,101 @@ class TestRefusedSource:
             "Tool refused_tool failed [source_refused] source=Alpha (HTTP 403)"
         ]
         assert "secret" not in str(raised.value)
+
+
+class TestUpstreamBlocked:
+    """WAF blocks classify as `upstream_blocked`, stay sanitized publicly, and log `support_id`."""
+
+    OTHER_SOURCES = "Pozostałe źródła nie są objęte tym błędem."
+    GUIDANCE = "Ponowne wywołanie teraz nie pomoże — spróbuj później."
+
+    @staticmethod
+    def message_of(exc: Exception) -> str:
+        from law_scrapper_mcp.tools.error_handling import _public_message
+
+        return _public_message(exc, _classify_error(exc))
+
+    @pytest.mark.parametrize("source", [None, "api.sejm.gov.pl"])
+    def test_sejm_and_source_less_waf_block_mentions_waf_get_act_details_and_guidance(self, source: str | None) -> None:
+        exc = UpstreamBlockedError(
+            "Upstream api.sejm.gov.pl rejected request via WAF",
+            status_code=200,
+            source=source,
+            support_id="1234567890123456789",
+        )
+
+        assert _classify_error(exc) == "upstream_blocked"
+        message = self.message_of(exc)
+        assert "WAF" in message
+        assert "get_act_details" in message
+        assert message.endswith(self.GUIDANCE)
+        assert self.OTHER_SOURCES not in message
+
+    @pytest.mark.parametrize("status_code", [200, 403])
+    def test_named_source_waf_block_names_source_and_is_not_hijacked_by_source_refused(self, status_code: int) -> None:
+        exc = UpstreamBlockedError(
+            "Upstream SAOS rejected request via WAF",
+            status_code=status_code,
+            source="SAOS",
+            support_id="1234567890123456789",
+        )
+
+        assert _classify_error(exc) == "upstream_blocked"
+        assert self.message_of(exc) == (
+            f"Źródło SAOS odrzuciło zapytanie przez zabezpieczenie WAF. {self.OTHER_SOURCES} {self.GUIDANCE}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_support_id_and_raw_html_never_appear_in_public_tool_error(self) -> None:
+        raw_html = "<html><head><title>Request Rejected</title></head><body>Your support ID is: <1234567890123456789></body></html>"
+
+        @handle_tool_errors
+        async def waf_tool() -> None:
+            raise UpstreamBlockedError(
+                raw_html,
+                status_code=200,
+                url="https://api.sejm.gov.pl/eli/acts/search",
+                source="api.sejm.gov.pl",
+                support_id="1234567890123456789",
+            )
+
+        with pytest.raises(ToolExecutionError) as exc_info:
+            await waf_tool()
+
+        message = str(exc_info.value)
+        assert "1234567890123456789" not in message
+        assert "Request Rejected" not in message
+        assert "<html>" not in message
+        assert "WAF" in message
+
+    @pytest.mark.asyncio
+    async def test_handle_tool_errors_logs_support_id_on_error_without_html_or_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        raw_html = "<html><head><title>Request Rejected</title></head><body>blocked</body></html>"
+
+        @handle_tool_errors
+        async def search_tool() -> None:
+            raise UpstreamBlockedError(
+                raw_html,
+                status_code=200,
+                url="https://api.sejm.gov.pl/eli/acts/search",
+                source="api.sejm.gov.pl",
+                support_id="1234567890123456789",
+            )
+
+        with caplog.at_level(logging.DEBUG, logger="law_scrapper_mcp.tools.error_handling"):
+            with pytest.raises(ToolExecutionError) as exc_info:
+                await search_tool()
+
+        assert "1234567890123456789" not in str(exc_info.value)
+        assert "Request Rejected" not in str(exc_info.value)
+
+        error_records = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(error_records) == 1
+        assert error_records[0].getMessage() == (
+            "Tool search_tool failed [upstream_blocked] (HTTP 200) support_id=1234567890123456789"
+        )
+        assert "Request Rejected" not in error_records[0].getMessage()
+        assert "<html>" not in error_records[0].getMessage()
+        assert not error_records[0].exc_info

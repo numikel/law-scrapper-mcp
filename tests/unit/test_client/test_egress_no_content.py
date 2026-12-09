@@ -10,6 +10,7 @@ import pytest_asyncio
 import respx
 
 from law_scrapper_mcp.client.cache import TTLCache
+from law_scrapper_mcp.client.exceptions import SejmApiError
 from law_scrapper_mcp.client.sejm_client import SejmApiClient
 
 URL = "https://api.sejm.gov.pl/eli/acts/DU/2025/9"
@@ -49,10 +50,10 @@ async def test_204_is_not_cached(client: SejmApiClient) -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_204_without_the_keyword_behaves_as_before(client: SejmApiClient) -> None:
-    """The default is byte-identical to 4.4.2: an empty body still fails to parse."""
+    """Without `none_on_no_content`, an empty 204 body still fails instead of returning None."""
     respx.get(URL).mock(return_value=httpx.Response(204))
 
-    with pytest.raises(ValueError):
+    with pytest.raises(SejmApiError):
         await client.get_json("acts/DU/2025/9")
 
 

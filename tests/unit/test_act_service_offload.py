@@ -291,7 +291,7 @@ async def test_pdf_expanding_past_the_limit_is_refused_not_truncated(
     respx.get("https://api.sejm.gov.pl/eli/acts/DU/2024/1").mock(return_value=Response(200, json=act_detail_no_html))
     respx.get("https://api.sejm.gov.pl/eli/acts/DU/2024/1/struct").mock(return_value=Response(404))
     respx.get("https://api.sejm.gov.pl/eli/acts/DU/2024/1/text.pdf").mock(
-        return_value=Response(200, content=b"x" * 512)
+        return_value=Response(200, content=b"%PDF-1.4\n" + b"x" * 503)
     )
 
     with pytest.raises(ContentTooLargeError) as excinfo:

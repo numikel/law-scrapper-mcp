@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-09
+
+See [docs/changelogs/v4.6.0.md](docs/changelogs/v4.6.0.md) for details.
+
+- **WAF handling & path-scoped cooldown** — detects HTTP 200 HTML "Request Rejected" WAF responses
+  in `client/waf.py` and `EgressClient` across `get_json`, `get_text` (preserving legitimate HTML
+  acts), and `get_bytes` (with `%PDF-` magic-byte checks for PDF callers), raising
+  `UpstreamBlockedError` before `release_success()` with zero retries and neutral `release_probe()`
+  breaker accounting. Per-scope cooldown (`LAW_MCP_API_WAF_COOLDOWN`, default `3600` s, range
+  `0`–`86400`) pauses only blocked endpoint families (e.g. `acts/search`) while keeping single-act
+  endpoints (`get_act_details`) and source modules operational.
+- **Error mapping & `/health`** — `tools/error_handling.py` maps `UpstreamBlockedError` to clear
+  Polish guidance (`upstream_blocked`), logging `support_id` server-side only without exposing it
+  or raw HTML to MCP clients; `/health` conditionally adds `waf_blocked_until` (UTC ISO-8601) on a
+  source only while a cooldown is active. Non-JSON responses in `get_json` now raise `SejmApiError`
+  instead of leaking `JSONDecodeError` as a `"validation"` error.
+- **Documentation & tests** — added Sejm API WAF availability notice, `LAW_MCP_API_WAF_COOLDOWN`,
+  and `/health` contract update to `README.md` and `CLAUDE.md`; added unit (`test_waf_handling.py`)
+  and E2E MCP integration (`test_waf_handling_e2e.py`) tests with a synthetic WAF fixture.
+
 ## [4.5.4] - 2026-12-05
 
 See [docs/changelogs/v4.5.4.md](docs/changelogs/v4.5.4.md) for details.

@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Law Scrapper MCP v4.5.4 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.3.0`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
+Law Scrapper MCP v4.6.0 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.3.0`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
 
 ## Development commands
 
@@ -80,6 +80,7 @@ Source modules live in `modules/<source>/`; read `docs/source-modules.md` before
 - **Result Store**: Search results persisted for chained filtering (LRU eviction, TTL)
 - **Circuit Breaker**: `client/circuit_breaker.py` guards calls to the Sejm API
 - **Egress restraint**: token-bucket pacing (`LAW_MCP_API_RATE_PER_SECOND`/`_BURST`), a bounded server-pause (`LAW_MCP_API_MAX_SERVER_PAUSE`), and document downloads aborted mid-stream past `LAW_MCP_DOC_STORE_MAX_SIZE_BYTES`
+- **WAF handling & path-scoped cooldown**: `client/waf.py` detects HTTP 200 HTML WAF block pages (`UpstreamBlockedError`) inside `EgressClient` before `release_success()` (releasing the breaker neutrally via `release_probe()`, zero retries), enforces per-endpoint-scope cooldown (`LAW_MCP_API_WAF_COOLDOWN`), maps to `upstream_blocked` in `tools/error_handling.py` (Support ID logged only, never exposed to agents), and conditionally exposes `waf_blocked_until` on `/health`
 - **Enriched responses**: Every tool returns `EnrichedResponse` with hints; native `outputSchema` and object `structuredContent`
 - **Pagination**: `PageInfo` model exposed as the `page_info` field with `limit`/`offset` on list and content tools (defaults: 20 items, 10,000 chars; maxima: 100 items, 50,000 chars)
 - **TTL cache**: `client/cache.py`; per-category TTLs are the `LAW_MCP_CACHE_*` settings in `config.py`

@@ -21,6 +21,7 @@ from law_scrapper_mcp.client.exceptions import (
     LawScrapperError,
     ResponseTooLargeError,
     SejmApiError,
+    UpstreamBlockedError,
 )
 from law_scrapper_mcp.client.sejm_client import SejmApiClient
 
@@ -44,4 +45,5 @@ __all__ = [
     "SejmApiClient",
     "SourceState",
     "TTLCache",
+    "UpstreamBlockedError",
 ]

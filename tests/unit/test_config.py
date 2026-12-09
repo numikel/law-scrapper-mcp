@@ -200,6 +200,29 @@ class TestSettingsDefaults:
         with pytest.raises(ValidationError):
             Settings()
 
+    def test_api_waf_cooldown_defaults_to_one_hour(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Default WAF cooldown for a blocked endpoint scope is one hour."""
+        monkeypatch.delenv("LAW_MCP_API_WAF_COOLDOWN", raising=False)
+        assert Settings().api_waf_cooldown == pytest.approx(3600.0)
+
+    @pytest.mark.parametrize(("raw", "expected"), [("0", 0.0), ("86400", 86400.0)])
+    def test_api_waf_cooldown_accepts_boundary_values(
+        self, monkeypatch: pytest.MonkeyPatch, raw: str, expected: float
+    ) -> None:
+        """Zero disables the WAF cooldown; 86400 seconds (24 hours) is the maximum allowed."""
+        monkeypatch.setenv("LAW_MCP_API_WAF_COOLDOWN", raw)
+        assert Settings().api_waf_cooldown == pytest.approx(expected)
+
+    @pytest.mark.parametrize("value", ["-1", "86401", "inf", "nan"])
+    def test_api_waf_cooldown_outside_the_band_is_rejected(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+        """Negative, above-24h, infinite, and NaN cooldown values fail with a Polish ValidationError."""
+        monkeypatch.setenv("LAW_MCP_API_WAF_COOLDOWN", value)
+        with pytest.raises(ValidationError) as rejected:
+            Settings()
+        message = str(rejected.value)
+        assert "LAW_MCP_API_WAF_COOLDOWN" in message
+        assert "musi być liczbą z zakresu 0-86400" in message
+
     def test_cache_ttl_defaults(self):
         """Test default cache TTL values."""
         settings = Settings()
@@ -227,7 +250,7 @@ class TestSettingsDefaults:
         """Test default server info."""
         settings = Settings()
         assert settings.server_name == "law-scrapper-mcp"
-        assert settings.server_version == "4.5.4"
+        assert settings.server_version == "4.6.0"
 
     def test_package_version_matches_server_version(self):
         """`law_scrapper_mcp.__version__` used to be a hardcoded string outside

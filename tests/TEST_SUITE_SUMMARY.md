@@ -2,7 +2,7 @@
 
 ## Overview
 
-Test suite for Law Scrapper MCP v4.5.4, covering models, services, stores, the Sejm API
+Test suite for Law Scrapper MCP v4.6.0, covering models, services, stores, the Sejm API
 client and its egress controls, authentication, the HTTP surface, the 13 tools, pagination
 contracts, and the real MCP transports.
 
@@ -111,7 +111,8 @@ tests/
 │   ├── edziennik/              # 30 recorded e-Dziennik ELI files (JSON, HTML, PDF) from four sessions: three are the keyword-list probe, 16 the coverage session of 2026-11-08 (the 2026 year page of each of the 12 served journals, two lone-`pubDateFrom` checks, two act details at position `totalCount`); one PROVENANCE.md for all sessions
 │   ├── sejm/                   # 3 recorded Sejm API files of 2026-11-08: publishers_live.json (GET acts), search_2026_limit1_du.json and search_2026_limit1_mp.json (acts/search, limit 1); one PROVENANCE.md
 │   ├── saos/                   # 33 recorded SAOS API files (search pages, counts, an error body, the court dictionary, a page past the end, a judgment detail reduced to metadata, a Supreme Court page reduced to chamber names, four skeletons of judgment details with every letter of the text masked, a case-number page with no reasons record) with personal names redacted; one PROVENANCE.md; no judgment text
-│   └── sample_act.html         # HTML act body for the content processor
+│   ├── sample_act.html         # HTML act body for the content processor
+│   └── waf_rejected.html       # Synthetic F5 BIG-IP ASM WAF rejection page ("Request Rejected" + Support ID)
 ├── unit/
 │   ├── test_act_service_offload.py     # Size limit on act loading, refusal while streaming, conversion off the event loop
 │   ├── test_auth_settings_validation.py# Startup validation binding a remote bind address to an auth mode; bearer scope rejection
@@ -176,7 +177,8 @@ tests/
 │   │   ├── test_rate_limiter.py        # Outbound token bucket on a fake clock: burst, deficit at large clock magnitudes, pauses, cap, mid-wait extension, cancellation
 │   │   ├── test_sejm_client_resilience.py  # Retry loop, breaker integration, slot release, translation to domain errors (transport message names class + endpoint, never httpx text)
 │   │   ├── test_sejm_message_texts.py  # Golden literals of every error text the Sejm client raises, pinned before the transport was extracted
-│   │   └── test_user_agent.py          # Identity sent to every upstream host tracks the configured version and the operator's contact (a URL as written, an e-mail as `mailto:`); the Sejm and a module host both carry it
+│   │   ├── test_user_agent.py          # Identity sent to every upstream host tracks the configured version and the operator's contact (a URL as written, an e-mail as `mailto:`); the Sejm and a module host both carry it
+│   │   └── test_waf_handling.py        # WAF block-page detection, scope normalisation, per-scope cooldowns, non-JSON/PDF magic guards, zero retries and breaker neutrality
 │   ├── test_services/
 │   │   ├── test_act_service.py         # ActService: details, structure, keywords, HTML/PDF content loading
 │   │   ├── test_act_sources.py         # ActSourceRegistry: exact code before prefix, reserved DU/MP, conflicts leave nothing half registered, unregister
@@ -219,7 +221,8 @@ tests/
     ├── test_output_contract.py         # structuredContent validates against outputSchema for all 13 tools (jsonschema, Draft 2020-12); the text block is the full JSON copy (spec D6); `openWorldHint` matches upstream traffic on a cold and a warm server
     ├── test_stdio_transport.py         # Real STDIO subprocess
     ├── test_http_transport.py          # ASGI app from `build_http_app()`, DNS-rebinding guards, loopback subprocess, /health under load, a 2025-11-25 handshake with its whole capabilities, a crafted `traceparent` in `_meta` that must not hold the event loop
-    └── test_http_auth.py               # Bearer mode over HTTP: 401 without a token, MCP with one, /health stays open
+    ├── test_http_auth.py               # Bearer mode over HTTP: 401 without a token, MCP with one, /health stays open
+    └── test_waf_handling_e2e.py        # In-memory Client WAF handling: blocked search skips retries and cools down, `get_act_details` stays unaffected, `support_id` logged server-side only
 ```
 
 ## Layer 1: unit tests

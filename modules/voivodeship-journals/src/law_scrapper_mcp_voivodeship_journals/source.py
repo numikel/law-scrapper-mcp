@@ -160,7 +160,11 @@ class JournalActSource:
 
     async def get_pdf(self, publisher: str, year: int, pos: int, *, max_bytes: int) -> bytes:
         code, client = self._client(publisher)
-        return await client.get_bytes(f"acts/{code}/{year}/{pos}/text.pdf", max_bytes=max_bytes)
+        return await client.get_bytes(
+            f"acts/{code}/{year}/{pos}/text.pdf",
+            max_bytes=max_bytes,
+            expected_magic=b"%PDF-",
+        )
 
     def pdf_url(self, publisher: str, year: int, pos: int) -> str:
         code = self._resolve(publisher, by_name=False)

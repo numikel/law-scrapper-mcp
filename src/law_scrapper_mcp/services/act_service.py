@@ -10,6 +10,7 @@ from law_scrapper_mcp.client.exceptions import (
     ContentNotAvailableError,
     ContentTooLargeError,
     ResponseTooLargeError,
+    UpstreamBlockedError,
 )
 from law_scrapper_mcp.client.sejm_client import SejmApiClient
 from law_scrapper_mcp.config import settings
@@ -77,6 +78,8 @@ class ActService:
             toc_data = await self._client.get_json(
                 f"acts/{publisher}/{year}/{pos}/struct", cache_ttl=settings.cache_details_ttl
             )
+        except UpstreamBlockedError:
+            logger.warning("Structure request for %s blocked by WAF", eli)
         except Exception as e:
             logger.debug(f"No structure available for {eli}: {e}")
 
@@ -172,7 +175,11 @@ class ActService:
                     raise ContentNotAvailableError(eli, "html")
             else:
                 try:
-                    pdf_bytes = await self._client.get_bytes(f"acts/{publisher}/{year}/{pos}/text.pdf", max_bytes=limit)
+                    pdf_bytes = await self._client.get_bytes(
+                        f"acts/{publisher}/{year}/{pos}/text.pdf",
+                        max_bytes=limit,
+                        expected_magic=b"%PDF-",
+                    )
                 except ActNotFoundError as exc:
                     # 404 is the source itself saying the file is not there. Every
                     # other client error keeps its own meaning and propagates (D5).

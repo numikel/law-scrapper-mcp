@@ -55,6 +55,31 @@ class ApiUnavailableError(SejmApiError):
     """
 
 
+class UpstreamBlockedError(SejmApiError):
+    """Upstream WAF or network filter rejected the request (e.g., HTTP 200 HTML block page).
+
+    Inherits from `SejmApiError` so module-level `except SejmApiError` handlers catch it
+    cleanly, while the tool error layer classifies it before `SejmApiError` into
+    `upstream_blocked`. Neither retried nor booked as a circuit-breaker failure or success.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = 200,
+        url: str | None = None,
+        source: str | None = None,
+        support_id: str | None = None,
+        scope: str | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message, status_code=status_code, url=url, source=source)
+        self.support_id = support_id
+        self.scope = scope
+        self.retry_after = retry_after
+
+
 class EgressRedirectRefusedError(LawScrapperError):
     """A source answered with a redirect to another origin, and the client refused to follow it.
 

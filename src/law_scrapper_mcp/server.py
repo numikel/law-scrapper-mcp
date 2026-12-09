@@ -95,13 +95,21 @@ class _HealthState:
     def sources(self) -> list[dict[str, str]]:
         """Every active source by name with its circuit state, in registration order.
 
-        Name and state only, on purpose: the route is unauthenticated, so nothing about a
-        source beyond whether it is currently failing may be read from here. Empty before the
-        lifespan has registered anything and after it has ended.
+        Name, circuit state and, only while a WAF cooldown is active, its UTC expiry
+        (`waf_blocked_until`): the route is unauthenticated, so no other per-source details
+        (such as blocked paths or WAF support IDs) are exposed here. Healthy sources carry only
+        `name` and `circuit_state`. Empty before the lifespan has registered anything and after
+        it has ended.
         """
         if self._hub is None:
             return []
-        return [{"name": state.name, "circuit_state": str(state.circuit_state)} for state in self._hub.source_states()]
+        result: list[dict[str, str]] = []
+        for state in self._hub.source_states():
+            entry: dict[str, str] = {"name": state.name, "circuit_state": str(state.circuit_state)}
+            if state.waf_blocked_until is not None:
+                entry["waf_blocked_until"] = state.waf_blocked_until
+            result.append(entry)
+        return result
 
     def snapshot(self) -> dict[str, object]:
         if self._circuit_breaker is None:
@@ -290,6 +298,7 @@ async def lifespan(_server: MCPServer[AppContext]) -> AsyncIterator[AppContext]:
             failure_threshold=settings.circuit_breaker_threshold,
             recovery_timeout=settings.circuit_breaker_recovery_timeout,
             half_open_max_calls=settings.circuit_breaker_half_open_max_calls,
+            waf_cooldown=settings.api_waf_cooldown,
         ),
     )
     _health_state.set(circuit_breaker, egress_hub)
@@ -305,6 +314,7 @@ async def lifespan(_server: MCPServer[AppContext]) -> AsyncIterator[AppContext]:
         max_attempts=settings.api_max_attempts,
         retry_budget=settings.api_retry_budget,
         user_agent=settings.user_agent,
+        waf_cooldown=settings.api_waf_cooldown,
     )
     egress_hub.adopt(client)
     await client.start()

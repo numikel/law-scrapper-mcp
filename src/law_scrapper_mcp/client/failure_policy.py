@@ -7,6 +7,10 @@ policy testable offline — including a sweep over every status code. The networ
 It was clock-free too until the date form of `Retry-After` had to be honoured; that one
 reading is confined to `_now()`. This is a documented deviation from the Klaster 8 plan,
 which froze this module precisely because it was pure — see the cluster review.
+
+Note: HTTP 2xx WAF rejections are raised as `UpstreamBlockedError` outside `httpx.HTTPError`
+so they bypass this classifier as non-retryable and breaker-neutral, matching
+`ResponseTooLargeError` and `EgressRedirectRefusedError`.
 """
 
 from __future__ import annotations

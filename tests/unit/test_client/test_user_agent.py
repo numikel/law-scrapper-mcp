@@ -23,13 +23,16 @@ VERSIONED_LITERAL = re.compile(r"law-scrapper-mcp/\d")
 # The full shape the API administrator sees: name, a three-part version, and a contact
 # channel they can use instead of a ban — always a URI after the plus sign, so an e-mail
 # appears as `mailto:`.
-USER_AGENT_ON_THE_WIRE = re.compile(r"^law-scrapper-mcp/\d+\.\d+\.\d+ \(\+(?:https?://|mailto:)[^\s()\\]+\)$")
+USER_AGENT_ON_THE_WIRE = re.compile(
+    r"^law-scrapper-mcp/\d+\.\d+\.\d+ \(\+(?:https?://|mailto:)[^\s()\\]+(?:; [^\s()\\]+)?\)$"
+)
 
 
 @pytest.fixture(autouse=True)
 def no_ambient_contact(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An operator who followed the README has `LAW_MCP_CONTACT` exported; the defaults must not see it."""
+    """An operator who followed the README has contact vars exported; the defaults must not see them."""
     monkeypatch.delenv("LAW_MCP_CONTACT", raising=False)
+    monkeypatch.delenv("LAW_MCP_CONTACT_EMAIL", raising=False)
 
 
 def test_user_agent_reports_the_configured_version() -> None:
@@ -60,6 +63,35 @@ def test_a_url_contact_replaces_the_default_and_is_written_unchanged(monkeypatch
 
 def test_an_email_contact_is_written_as_a_mailto_uri(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LAW_MCP_CONTACT", "ops@example.org")
+    settings = Settings()
+
+    assert settings.user_agent == f"law-scrapper-mcp/{settings.server_version} (+mailto:ops@example.org)"
+
+
+def test_contact_email_is_appended_after_default_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAW_MCP_CONTACT_EMAIL", "ops@example.org")
+    settings = Settings()
+
+    assert settings.user_agent == f"law-scrapper-mcp/{settings.server_version} (+{USER_AGENT_CONTACT}; ops@example.org)"
+    assert USER_AGENT_ON_THE_WIRE.match(settings.user_agent)
+
+
+def test_contact_url_and_contact_email_pair_cleanly_for_hosted_deployments(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAW_MCP_CONTACT", "https://service.example.org")
+    monkeypatch.setenv("LAW_MCP_CONTACT_EMAIL", "ops@service.example.org")
+    settings = Settings()
+
+    assert (
+        settings.user_agent
+        == f"law-scrapper-mcp/{settings.server_version} (+https://service.example.org; ops@service.example.org)"
+    )
+    assert USER_AGENT_CONTACT not in settings.user_agent
+    assert USER_AGENT_ON_THE_WIRE.match(settings.user_agent)
+
+
+def test_duplicate_email_in_contact_and_contact_email_is_not_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAW_MCP_CONTACT", "ops@example.org")
+    monkeypatch.setenv("LAW_MCP_CONTACT_EMAIL", "OPS@example.org")
     settings = Settings()
 
     assert settings.user_agent == f"law-scrapper-mcp/{settings.server_version} (+mailto:ops@example.org)"

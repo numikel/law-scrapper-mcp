@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Identity (`LAW_MCP_CONTACT_EMAIL`)** — added optional `LAW_MCP_CONTACT_EMAIL` so operators can pair a service or repository URL in `LAW_MCP_CONTACT` with a direct contact e-mail in the `User-Agent` header (`law-scrapper-mcp/<version> (+<URL>; <email>)`), without hardcoding the project repository for hosted deployments. Setting `LAW_MCP_CONTACT_EMAIL` also satisfies the remote HTTP default-contact startup check.
+- **Documentation** — replaced the top-of-README WAF notice with a standing `Known limitations` section describing public government API access/WAF changes and how `law-scrapper-mcp` handles them.
+
 ## [4.6.0] - 2026-12-09
 
 See [docs/changelogs/v4.6.0.md](docs/changelogs/v4.6.0.md) for details.

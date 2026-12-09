@@ -10,9 +10,6 @@ A comprehensive Model Context Protocol (MCP) server for accessing and analyzing 
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@numikel/law-scrapper-mcp/badge" alt="Law Scrapper MCP server" />
 </a>
 
-> [!NOTE]
-> **Service availability (Sejm API WAF notice):** `api.sejm.gov.pl` enforces network-level WAF rules that may temporarily reject listing, search, change-tracking, and some metadata endpoints (`search_legal_acts`, `browse_acts`, `track_legal_changes`, and `publishers`/`statuses` in `get_system_metadata`). Single-act tools (`get_act_details`, `compare_acts`, `analyze_act_relationships`, and content loading for a known ELI) as well as independent source modules (`saos`, `voivodeship-journals`) continue to work normally. The server respects upstream network restrictions (no `User-Agent` spoofing, no IP rotation, no WAF retry loops), pauses rejected endpoint scopes for `LAW_MCP_API_WAF_COOLDOWN` seconds, and reports active cooldowns via `/health`.
-
 ## Features
 
 - **Comprehensive legal act access** - Full access to Polish legal acts from Dziennik Ustaw (DU) and Monitor Polski (MP)
@@ -36,6 +33,15 @@ A comprehensive Model Context Protocol (MCP) server for accessing and analyzing 
 - **Package manager**: uv (recommended) or pip
 - **Internet connection**: Required for accessing Sejm API endpoints
 - **MCP-compatible tool**: Cursor IDE, Claude Code, or other MCP clients
+
+## Known limitations
+
+This server depends on public government APIs (primarily `api.sejm.gov.pl` and, when source modules are enabled, voivodeship official journals and SAOS). Those services are operated on a best-effort basis behind network-level Web Application Firewalls (WAF) and may change access policies, rate limits, or filtering rules without notice. As a result, selected endpoints or tools (such as listing, search, change-tracking, or specific metadata dictionaries) can temporarily stop responding or be rejected while other endpoints (such as single-act lookups by known ELI via `get_act_details` or independent source modules) remain available.
+
+How `law-scrapper-mcp` handles upstream restrictions:
+- **WAF detection without poisoning state:** HTTP 200 HTML rejection pages (e.g. F5 BIG-IP ASM `"Request Rejected"`) are detected before parsing across JSON, HTML, and PDF fetches (with `%PDF-` signature validation on PDF downloads). Rejected calls never retry automatically, never open the circuit breaker against working endpoints, and log the upstream Support ID on stderr only so operators can report false positives cleanly.
+- **Path-scoped cooldown:** When an endpoint family is rejected by a WAF, only that scope is paused locally for `LAW_MCP_API_WAF_COOLDOWN` seconds (default 1 hour), avoiding repeated rejected traffic while single-act lookups and other hosts keep working. Active cooldowns are surfaced on `/health` via `waf_blocked_until`.
+- **Respectful identity and pacing:** Outbound traffic is bounded by a token bucket and concurrency limits and always identifies itself with a versioned `User-Agent` and operator contact (`LAW_MCP_CONTACT` and optional `LAW_MCP_CONTACT_EMAIL`). The server never spoofs browser headers or rotates IPs to bypass upstream controls.
 
 ## Installation
 
@@ -240,7 +246,8 @@ The list-valued settings — `LAW_MCP_ALLOWED_HOSTS`, `LAW_MCP_ALLOWED_ORIGINS`,
 | `LAW_MCP_RATE_LIMIT_BURST` | `10` | Token bucket capacity — how many requests can arrive back-to-back before `429` |
 | `LAW_MCP_LOG_LEVEL` | `INFO` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (case-insensitive). Aliases such as `WARN` are rejected at startup on both transports instead of working on one and crashing the other. `httpx`'s own request lines, which carry the full query URL, never go below `WARNING` regardless of this setting |
 | `LAW_MCP_LOG_FORMAT` | `text` | Log format: `text` or `json` |
-| `LAW_MCP_CONTACT` | `https://github.com/numikel/law-scrapper-mcp` | Contact written into the `User-Agent` of every request to an upstream host: an `http(s)://` URL or an e-mail address, in ASCII without spaces or parentheses, at most 200 characters. A URL needs a host and may not carry a user name or password (the value is sent as written to every upstream host). An e-mail is sent as `mailto:<address>`. An invalid or empty value stops startup; unset the variable to keep the default. See "Identity towards upstream hosts" |
+| `LAW_MCP_CONTACT` | `https://github.com/numikel/law-scrapper-mcp` | Primary contact written into the `User-Agent` of every request to an upstream host: an `http(s)://` URL (e.g. your service URL or project repository) or an e-mail address, in ASCII without spaces or parentheses, at most 200 characters. A URL needs a host and may not carry a user name or password (the value is sent as written to every upstream host). An e-mail is sent as `mailto:<address>`. An invalid or empty value stops startup; unset the variable to keep the default. See "Identity towards upstream hosts" |
+| `LAW_MCP_CONTACT_EMAIL` | unset | Optional operator e-mail appended to the `User-Agent` comment after a semicolon (`(+<URL>; <email>)`), allowing hosted deployments to advertise both their service URL and a direct contact e-mail. Must be a plain ASCII e-mail address (at most 200 characters); an invalid or empty value stops startup. See "Identity towards upstream hosts" |
 
 Logs go to stderr (stdout carries the MCP protocol on the STDIO transport). Every record carries a `request_id` correlating it with a single tool call — `lifespan` for records emitted outside one:
 
@@ -271,23 +278,23 @@ person responsible instead of blocking the address:
 
 ```text
 User-Agent: law-scrapper-mcp/<version> (+https://ops.example.org/contact)
+User-Agent: law-scrapper-mcp/<version> (+https://ops.example.org/contact; ops@example.org)
 User-Agent: law-scrapper-mcp/<version> (+mailto:ops@example.org)
 ```
 
-`LAW_MCP_CONTACT` changes only the contact; the server name and version are the ones the server reports.
-The contact is yours to set, either as an
-`http(s)://` URL or as an e-mail address (the address is written into the header as `mailto:<address>`).
+`LAW_MCP_CONTACT` sets the primary contact (your service URL, project URL, or e-mail — written as `mailto:<address>`); the server name and version are always the ones the server reports. You can additionally set `LAW_MCP_CONTACT_EMAIL` to append a direct operator e-mail after a semicolon (`(+<URL>; <email>)`), which matches the format recommended by the Sejm API administrators while letting hosted deployments advertise their own URL instead of the project repository.
 A source module adds its own `module/version` token after the contact, so a host also sees which module
 generates its traffic.
 
-Unset, the contact is this project's repository. That is fine for your own machine, but behind a shared
-or public deployment it sends complaints about *your* traffic to the project's authors. When the server
-listens beyond the loopback over HTTP and still sends the default contact, it logs one warning at startup
-asking you to set your own. A value that is not a plain URL or e-mail stops startup with a message naming
+Unset, the primary contact is this project's repository. That is fine for your own machine (optionally paired with `LAW_MCP_CONTACT_EMAIL`), but behind a shared
+or public deployment leaving both unset sends complaints about *your* traffic to the project's authors. When the server
+listens beyond the loopback over HTTP and neither `LAW_MCP_CONTACT` nor `LAW_MCP_CONTACT_EMAIL` is set, it logs one warning at startup
+asking you to set your own. An invalid or empty value in either variable stops startup with a message naming
 the variable; the rejected value is not echoed.
 
 ```bash
-export LAW_MCP_CONTACT=ops@example.org
+export LAW_MCP_CONTACT=https://ops.example.org/contact
+export LAW_MCP_CONTACT_EMAIL=ops@example.org
 ```
 
 ### Authenticated remote deployment

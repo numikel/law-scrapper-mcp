@@ -67,6 +67,11 @@ _CONTACT_INVALID = (
     f"(tylko znaki ASCII, bez spacji i nawiasów, do {CONTACT_MAX_LENGTH} znaków). "
     "Aby użyć kontaktu domyślnego, usuń zmienną zamiast ustawiać ją jako pustą."
 )
+_CONTACT_EMAIL_INVALID = (
+    "LAW_MCP_CONTACT_EMAIL musi być adresem e-mail "
+    f"(tylko znaki ASCII, bez spacji i nawiasów, do {CONTACT_MAX_LENGTH} znaków). "
+    "Aby pominąć dodatkowy e-mail kontaktowy, usuń zmienną zamiast ustawiać ją jako pustą."
+)
 
 
 def _is_contact_url(value: str) -> bool:
@@ -410,7 +415,10 @@ class Settings(BaseSettings):
     server_version: str = "4.6.0"
     # The operator's contact in the identity header (FR-016). The default is the project
     # repository; `log_default_contact_warning` nudges HTTP deployments to replace it.
+    # Operators running a hosted service may set `contact` to their own service URL and
+    # optionally pair it with `contact_email` so upstream admins see `(+<URL>; <email>)`.
     contact: str = USER_AGENT_CONTACT
+    contact_email: str | None = None
 
     @field_validator("contact")
     @classmethod
@@ -424,16 +432,30 @@ class Settings(BaseSettings):
             return value
         raise ValueError(_CONTACT_INVALID)
 
+    @field_validator("contact_email")
+    @classmethod
+    def _validate_contact_email(cls, value: str | None) -> str | None:
+        """Refuse an optional contact e-mail that is empty or not a plain ASCII e-mail address."""
+        if value is None:
+            return None
+        if len(value) <= CONTACT_MAX_LENGTH and _CONTACT_EMAIL.fullmatch(value):
+            return value
+        raise ValueError(_CONTACT_EMAIL_INVALID)
+
     @property
     def user_agent(self) -> str:
         """Identity sent to every upstream host on every request.
 
         Derived rather than written out, so the header cannot drift away from
         the version the server actually reports — which is exactly what happened
-        while it was a literal in the client. The contact is always written as a URI
-        after the plus sign, so an e-mail address appears as `mailto:`.
+        while it was a literal in the client. The primary contact is written as a URI
+        after the plus sign (an e-mail appears as `mailto:`). When `contact_email` is
+        also set and differs from `contact`, it is appended after a semicolon:
+        `law-scrapper-mcp/<version> (+<uri>; <email>)`.
         """
         uri = self.contact if self.contact.startswith(("http://", "https://")) else f"mailto:{self.contact}"
+        if self.contact_email is not None and self.contact_email.lower() != self.contact.lower():
+            return f"{self.server_name}/{self.server_version} (+{uri}; {self.contact_email})"
         return f"{self.server_name}/{self.server_version} (+{uri})"
 
 
@@ -478,7 +500,7 @@ def log_default_contact_warning(current: Settings, log: logging.Logger) -> None:
     """
     if current.transport != "streamable-http" or is_loopback_entry(current.host):
         return
-    if current.contact != USER_AGENT_CONTACT:
+    if current.contact != USER_AGENT_CONTACT or current.contact_email is not None:
         return
     log.warning(
         "Serwer HTTP wysyła domyślny kontakt w nagłówku User-Agent (%s). "

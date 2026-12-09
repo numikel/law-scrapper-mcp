@@ -250,7 +250,7 @@ class TestSettingsDefaults:
         """Test default server info."""
         settings = Settings()
         assert settings.server_name == "law-scrapper-mcp"
-        assert settings.server_version == "4.6.0"
+        assert settings.server_version == "4.7.0"
 
     def test_package_version_matches_server_version(self):
         """`law_scrapper_mcp.__version__` used to be a hardcoded string outside

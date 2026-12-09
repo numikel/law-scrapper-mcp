@@ -7,8 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Identity (`LAW_MCP_CONTACT_EMAIL`)** — added optional `LAW_MCP_CONTACT_EMAIL` so operators can pair a service or repository URL in `LAW_MCP_CONTACT` with a direct contact e-mail in the `User-Agent` header (`law-scrapper-mcp/<version> (+<URL>; <email>)`), without hardcoding the project repository for hosted deployments. Setting `LAW_MCP_CONTACT_EMAIL` also satisfies the remote HTTP default-contact startup check.
-- **Documentation** — replaced the top-of-README WAF notice with a standing `Known limitations` section describing public government API access/WAF changes and how `law-scrapper-mcp` handles them.
+## [4.7.0] - 2026-12-09
+
+See [docs/changelogs/v4.7.0.md](docs/changelogs/v4.7.0.md) for details.
+
+- **Identity (`LAW_MCP_CONTACT_EMAIL`)** — added optional `LAW_MCP_CONTACT_EMAIL` so operators can
+  pair a service or repository URL in `LAW_MCP_CONTACT` with a direct contact e-mail in the
+  `User-Agent` header (`law-scrapper-mcp/<version> (+<URL>; <email>)`), without hardcoding the
+  project repository for hosted deployments. Setting `LAW_MCP_CONTACT_EMAIL` also satisfies the
+  remote HTTP default-contact startup check.
+- **Documentation** — replaced the top-of-README WAF notice with a standing `Known limitations`
+  section describing public government API access/WAF changes and how `law-scrapper-mcp` handles
+  them.
+- **Dependencies & CI** — Dependabot #121 updates in `uv.lock` (`httpx2` / `httpcore2`
+  `2.16.2 → 2.18.0`, `opentelemetry-api` `1.45.2 → 1.46.1`, `pydantic-settings` `2.16.3 → 2.16.4`)
+  and Dependabot #118 workflow action bumps (`astral-sh/setup-uv` `10.4.0 → 10.4.2`,
+  `softprops/action-gh-release` `3.0.4 → 3.0.5`, commit-SHA pinned).
 
 ## [4.6.0] - 2026-12-09
 

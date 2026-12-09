@@ -19,8 +19,10 @@ See [docs/changelogs/v4.7.0.md](docs/changelogs/v4.7.0.md) for details.
 - **Documentation** — replaced the top-of-README WAF notice with a standing `Known limitations`
   section describing public government API access/WAF changes and how `law-scrapper-mcp` handles
   them.
-- **Dependencies** — Dependabot #121 updates in `uv.lock`: `httpx2` / `httpcore2` `2.16.2 → 2.18.0`,
-  `opentelemetry-api` `1.45.2 → 1.46.1`, and `pydantic-settings` `2.16.3 → 2.16.4`.
+- **Dependencies & CI** — Dependabot #121 updates in `uv.lock` (`httpx2` / `httpcore2`
+  `2.16.2 → 2.18.0`, `opentelemetry-api` `1.45.2 → 1.46.1`, `pydantic-settings` `2.16.3 → 2.16.4`)
+  and Dependabot #118 workflow action bumps (`astral-sh/setup-uv` `10.4.0 → 10.4.2`,
+  `softprops/action-gh-release` `3.0.4 → 3.0.5`, commit-SHA pinned).
 
 ## [4.6.0] - 2026-12-09
 

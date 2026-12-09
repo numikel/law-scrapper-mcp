@@ -546,6 +546,44 @@ class TestContact:
             Settings()
 
 
+class TestContactEmail:
+    """Optional `LAW_MCP_CONTACT_EMAIL` appended to the `User-Agent` comment."""
+
+    def test_contact_email_defaults_to_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("LAW_MCP_CONTACT_EMAIL", raising=False)
+        assert Settings().contact_email is None
+
+    def test_valid_contact_email_is_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("LAW_MCP_CONTACT_EMAIL", "ops@example.org")
+        assert Settings().contact_email == "ops@example.org"
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "",
+            "   ",
+            "https://ops.example.org",
+            "mailto:ops@example.org",
+            "ops@example.org (note)",
+            "ops@exam ple.org",
+            "żółć@example.org",
+            f"{'a' * 190}@example.org",
+        ],
+    )
+    def test_invalid_contact_email_is_rejected_without_echoing_input(
+        self, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
+        monkeypatch.setenv("LAW_MCP_CONTACT_EMAIL", value)
+
+        with pytest.raises(ValidationError) as exc_info:
+            Settings()
+
+        text = str(exc_info.value)
+        assert "LAW_MCP_CONTACT_EMAIL" in text
+        if value.strip():
+            assert value.strip() not in text, "the rejected input must not be echoed"
+
+
 class TestDefaultContactWarning:
     """One startup warning for an HTTP deployment beyond loopback that still sends the default contact.
 
@@ -582,6 +620,17 @@ class TestDefaultContactWarning:
             auth_mode="bearer",
             auth_token="k" * 32,
             contact="ops@example.org",
+        )
+
+        assert self._warnings(current, caplog) == []
+
+    def test_is_silent_when_the_operator_set_a_contact_email(self, caplog: pytest.LogCaptureFixture) -> None:
+        current = Settings(
+            transport="streamable-http",
+            host="0.0.0.0",
+            auth_mode="bearer",
+            auth_token="k" * 32,
+            contact_email="ops@example.org",
         )
 
         assert self._warnings(current, caplog) == []

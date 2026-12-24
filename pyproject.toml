@@ -1,8 +1,9 @@
 [project]
 name = "law-scrapper-mcp"
 version = "4.7.0"
-description = "LawScrapper MCP is an MCP server to monitoring and fetching Polish law acts published by the Polish Sejm, filters them by topic. Then with AI you can summarizes their content using an LLM."
+description = "MCP server for searching, reading and tracking Polish legal acts published by the Sejm (ELI API)."
 readme = "README.md"
+keywords = ["mcp", "model-context-protocol", "polish-law", "legaltech", "sejm", "eli"]
 requires-python = ">=3.13"
 dependencies = [
     "mcp[cli]==2.3.0",
@@ -43,8 +44,15 @@ dev = [
     "pip-audit>=2.10.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/numikel/law-scrapper-mcp"
+Author = "https://michalsk.pl"
+Changelog = "https://github.com/numikel/law-scrapper-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
 law-scrapper = "law_scrapper_mcp.server:main"
+# Same entry point under the distribution name, so `uvx law-scrapper-mcp` works.
+law-scrapper-mcp = "law_scrapper_mcp.server:main"
 
 [build-system]
 requires = ["hatchling"]

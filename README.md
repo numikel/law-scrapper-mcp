@@ -1,5 +1,7 @@
 # Law Scrapper MCP
 
+<!-- mcp-name: io.github.numikel/law-scrapper-mcp -->
+
 A comprehensive Model Context Protocol (MCP) server for accessing and analyzing Polish legal acts from the Sejm API, enabling AI-powered legal research and document analysis.
 
 ![Python version](https://img.shields.io/badge/python-3.13+-blue.svg)

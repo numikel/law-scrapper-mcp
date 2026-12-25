@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.1] - 2026-12-25
+
+See [docs/changelogs/v4.7.1.md](docs/changelogs/v4.7.1.md) for details.
+
+- **Security & Transport Hardening** — raised the `opentelemetry-api` floor to `>=1.46.2` in both
+  package metadata and `uv` overrides (bounded W3C `baggage` scanning on `params._meta`), upgraded
+  `mcp[cli]` to `2.4.1` (`pydantic_core.from_json()` nesting bounds on `2026-07-28` Streamable HTTP,
+  duplicate `Host`/`Origin` rejection, `405` on stateless `GET /mcp`), refreshed transitive security
+  packages (`cryptography` `51.0.1`, `pyjwt` `2.15.1`, `urllib3` `2.8.1`, `certifi` `2026.11.20`,
+  `starlette` `1.11.2`, `python-multipart` `0.0.37`), and added `TestNoPillowAtRuntime` proving `PIL`
+  is never imported during PDF extraction or inspection.
+- **Dependencies & Release Workflow** — supersedes Dependabot #124 and #126 in one update: `mcp[cli]`
+  `2.4.1` (compact JSON text blocks and omitted generated property titles in tool schemas; identical
+  `structuredContent` across all tools), `uvicorn` `0.58.0`, `httpx2`/`httpcore2` `2.18.2`,
+  `google-re2` `1.1.20261208`, `anyio` `4.16.0`, `ruff` `0.17.8`, `mypy` `2.5.0`, and
+  `softprops/action-gh-release` `3.0.5 → 3.1.0` (commit-SHA pinned).
+
 ## [4.7.0] - 2026-12-09
 
 See [docs/changelogs/v4.7.0.md](docs/changelogs/v4.7.0.md) for details.

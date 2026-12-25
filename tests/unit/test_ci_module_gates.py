@@ -271,11 +271,13 @@ def test_the_packages_job_builds_installs_and_checks_the_release_on_every_pr() -
 def test_the_release_workflow_validates_and_builds_every_released_package() -> None:
     validate = run_lines(job_block(RELEASE_TEXT, "validate"))
     build = run_lines(job_block(RELEASE_TEXT, "build"))
+    release_job = job_block(RELEASE_TEXT, "release")
 
     assert 'python3 scripts/check_release.py --version "$VERSION" --skip-tests' in validate
     assert BUILD_PACKAGES in build
     assert "uv build" not in build, "a bare uv build releases the core only"
-    assert "files: |" in job_block(RELEASE_TEXT, "release") and "dist/*" in job_block(RELEASE_TEXT, "release")
+    assert "files: |" in release_job and "dist/*" in release_job
+    assert "softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3" in release_job
 
 
 def test_the_docker_job_proves_the_image_ships_every_module_installed_and_off() -> None:

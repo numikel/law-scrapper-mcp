@@ -268,6 +268,103 @@ def test_malformed_traceparent_in_meta_does_not_stall_the_server(asgi_app) -> No
     assert elapsed < TRACEPARENT_TIME_BOUND, f"a crafted traceparent held the server for {elapsed:.1f} s"
 
 
+def test_oversized_baggage_in_meta_does_not_stall_the_server(asgi_app) -> None:
+    """`opentelemetry-api` 1.46.2 bounds raw `baggage` scanning in W3C context extraction (#6029)."""
+    crafted_baggage = ",".join(f"k{i}={'v' * 256}" for i in range(250))
+    started = time.perf_counter()
+    with TestClient(asgi_app) as client:
+        response = _rpc(
+            client,
+            "tools/call",
+            {"name": "calculate_legal_date", "arguments": {"days": 1, "base_date": "2026-01-01"}},
+            1,
+            extra_meta={"baggage": crafted_baggage},
+        )
+    elapsed = time.perf_counter() - started
+
+    assert response.status_code == 200
+    assert response.json()["result"]["isError"] is False
+    assert elapsed < TRACEPARENT_TIME_BOUND, f"an oversized baggage header held the server for {elapsed:.1f} s"
+
+
+@pytest.mark.anyio
+async def test_stateless_http_rejects_get_on_mcp_with_405(live_http_server: str) -> None:
+    """`mcp` >= 2.4.0 answers `GET /mcp` with 405 on stateless servers instead of opening an SSE stream."""
+    async with (
+        httpx.AsyncClient(timeout=5) as client,
+        client.stream(
+            "GET",
+            live_http_server,
+            headers={
+                "Accept": "text/event-stream",
+                "Authorization": f"Bearer {LIVE_SERVER_TOKEN}",
+            },
+        ) as response,
+    ):
+        assert response.status_code == 405
+
+
+def test_deeply_nested_json_body_is_rejected_with_parse_error(asgi_app) -> None:
+    """`mcp` >= 2.4.1 decodes `2026-07-28` HTTP bodies with `pydantic_core.from_json()`, bounding nesting."""
+    nested = '{"a":' * 300 + "1" + "}" * 300
+    with TestClient(asgi_app) as client:
+        response = client.post(
+            "/mcp",
+            headers={
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+                "Mcp-Method": "server/discover",
+                "Mcp-Protocol-Version": LATEST_PROTOCOL_VERSION,
+                "Host": LOOPBACK_HOST_HEADER,
+            },
+            content=nested,
+        )
+
+    assert response.status_code in (200, 400)
+    payload = response.json()
+    assert payload["error"]["code"] == -32700
+
+
+def test_duplicate_host_or_origin_headers_are_rejected(asgi_app) -> None:
+    """`mcp` >= 2.4.0 rejects duplicate `Host` (421) and `Origin` (403) headers in TransportSecurityMiddleware."""
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "server/discover",
+        "params": {
+            "_meta": {
+                PROTOCOL_VERSION_META_KEY: LATEST_PROTOCOL_VERSION,
+                CLIENT_CAPABILITIES_META_KEY: {},
+            },
+        },
+    }
+    base_headers = [
+        ("Accept", "application/json, text/event-stream"),
+        ("Content-Type", "application/json"),
+        ("Mcp-Method", "server/discover"),
+        ("Mcp-Protocol-Version", LATEST_PROTOCOL_VERSION),
+    ]
+    with TestClient(asgi_app) as client:
+        dup_host = client.post(
+            "/mcp",
+            headers=[*base_headers, ("Host", LOOPBACK_HOST_HEADER), ("Host", LOOPBACK_HOST_HEADER)],
+            json=body,
+        )
+        dup_origin = client.post(
+            "/mcp",
+            headers=[
+                *base_headers,
+                ("Host", LOOPBACK_HOST_HEADER),
+                ("Origin", "http://127.0.0.1:5173"),
+                ("Origin", "http://127.0.0.1:5173"),
+            ],
+            json=body,
+        )
+
+    assert dup_host.status_code == 421
+    assert dup_origin.status_code == 403
+
+
 def test_tools_list_serializes_annotation_hints_in_camel_case(asgi_app) -> None:
     """A4: the alias generator reaches the wire; hosts only read the camelCase keys."""
     with TestClient(asgi_app) as client:

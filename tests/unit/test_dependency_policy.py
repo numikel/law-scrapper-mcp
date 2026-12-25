@@ -12,8 +12,9 @@ PROJECT_ROOT = Path(__file__).parents[2]
 # a `[tool.uv] override-dependencies` entry, because the package is only a transitive dependency
 # and its parent asks for far less. A floor only ever moves up.
 SECURITY_FLOORS = {
-    # GHSA-mf5v-w3w3-f6cg: quadratic `traceparent` parsing, reachable through `params._meta`.
-    "opentelemetry-api": "1.45.2",
+    # GHSA-mf5v-w3w3-f6cg (1.45.2: quadratic `traceparent` parsing) and #6029 (1.46.2: bounded raw
+    # `baggage` scanning and deduplicated warning logs), both reachable through `params._meta`.
+    "opentelemetry-api": "1.46.2",
     # GHSA-mmhr-3c5m-f64f (fixed in 4.0), GHSA-7g44-g9rc-x53w and GHSA-6655-6qjp-jx7x (3.0.2).
     "soupsieve": "4.0",
     # Dev-only (pip-audit -> cachecontrol[filecache]); 4.3.0 clears 30 advisories against 4.2.4.
@@ -104,6 +105,7 @@ def test_locked_sdk_is_the_pinned_one() -> None:
     `uv lock --locked` refuses it; `mcp-types` is released in lockstep and pinned by `mcp` itself."""
     locked = _locked_versions()
 
+    assert _release(_sdk_pin()) >= _release("2.4.1")
     assert locked["mcp"] == _sdk_pin()
     assert locked["mcp-types"] == _sdk_pin()
 

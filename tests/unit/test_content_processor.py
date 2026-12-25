@@ -197,6 +197,60 @@ class TestNoCssSelectors:
         assert "after" in md
 
 
+class TestNoPillowAtRuntime:
+    """`pillow` is installed only because `pdfplumber` declares it for `pdfplumber.display`
+    (`Page.to_image()`). `ContentProcessor` extracts text and inspects character/image counts
+    through `pdfminer.six` without ever rendering an image, so `PIL` (including `PIL.ImageMath`,
+    CVE-2026-137940) is never imported on any PDF path."""
+
+    PIL_MODULES = ("PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageMath", "pdfplumber.display")
+
+    @pytest.fixture
+    def pillow_forbidden(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import sys
+
+        for mod in list(sys.modules):
+            if mod == "PIL" or mod.startswith("PIL.") or mod == "pdfplumber.display":
+                monkeypatch.delitem(sys.modules, mod, raising=False)
+        for mod in self.PIL_MODULES:
+            monkeypatch.setitem(sys.modules, mod, None)  # type: ignore[arg-type]
+
+    @pytest.mark.usefixtures("pillow_forbidden")
+    def test_the_guard_refuses_pillow_and_page_rendering(self, fixtures_dir) -> None:
+        """Positive control: importing `PIL` or calling `Page.to_image()` fails while blocked."""
+        import pdfplumber
+
+        with pytest.raises(ModuleNotFoundError):
+            import PIL.ImageMath  # noqa: F401
+
+        with (
+            pdfplumber.open(fixtures_dir / "edziennik" / "text_layer.pdf") as pdf,
+            pytest.raises(ModuleNotFoundError),
+        ):
+            pdf.pages[0].to_image()
+
+    @pytest.mark.usefixtures("pillow_forbidden")
+    def test_pdf_extraction_and_inspection_never_import_pillow(
+        self, content_processor: ContentProcessor, fixtures_dir
+    ) -> None:
+        scan_bytes = (fixtures_dir / "edziennik" / "scan_no_text.pdf").read_bytes()
+        text_bytes = (fixtures_dir / "edziennik" / "text_layer.pdf").read_bytes()
+
+        assert content_processor.pdf_to_text(scan_bytes) == ""
+        extracted = content_processor.pdf_to_text(text_bytes)
+        assert len(extracted) > 1000
+
+        scan_info = content_processor.inspect_pdf(scan_bytes)
+        assert scan_info.pages >= 1
+        assert scan_info.image_only_pages == scan_info.pages
+        assert not scan_info.failed
+
+        text_info = content_processor.inspect_pdf(text_bytes)
+        assert text_info.pages == 2
+        assert text_info.image_only_pages == 0
+        assert not text_info.failed
+
+
 class TestPdfToText:
     """Tests for PDF to text extraction."""
 

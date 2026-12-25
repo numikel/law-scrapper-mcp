@@ -124,6 +124,7 @@ async def test_text_block_is_the_full_json_copy(mcp_client, name: str) -> None:
 
     assert len(result.content) == 1
     assert result.content[0].type == "text"
+    assert "\n" not in result.content[0].text
     assert json.loads(result.content[0].text) == payload
 
 

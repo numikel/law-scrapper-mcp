@@ -1,11 +1,11 @@
 [project]
 name = "law-scrapper-mcp"
-version = "4.7.0"
+version = "4.7.1"
 description = "LawScrapper MCP is an MCP server to monitoring and fetching Polish law acts published by the Polish Sejm, filters them by topic. Then with AI you can summarizes their content using an LLM."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "mcp[cli]==2.3.0",
+    "mcp[cli]==2.4.1",
     "google-re2>=1.1.20251105",
     "httpx>=0.28",
     "pydantic>=2.12",
@@ -17,9 +17,9 @@ dependencies = [
     "uvicorn>=0.31.1",
     # Not imported here: mcp brings it and asks only for >=1.28.0. The floor from
     # [tool.uv] is repeated because a wheel carries this list and nothing else,
-    # and pip keeps an installed 1.45.1 when a newer wheel is installed over it.
-    # GHSA-mf5v-w3w3-f6cg is reachable through `params._meta`.
-    "opentelemetry-api>=1.45.2",
+    # and pip keeps an older installed release when a newer wheel is installed over it.
+    # GHSA-mf5v-w3w3-f6cg (1.45.2) and #6029 (1.46.2) are reachable through `params._meta`.
+    "opentelemetry-api>=1.46.2",
 ]
 
 [project.optional-dependencies]
@@ -70,9 +70,10 @@ override-dependencies = [
     # 2026.10.19 drops the emSign ECC Root CA - G3 (GHSA-6q48-6c7w-9gw2).
     "certifi>=2026.10.19",
     # mcp asks only for opentelemetry-api>=1.28.0; 1.45.1 fixes the tracestate
-    # header ReDoS (GHSA-xcq7-p3pf-p88h) and 1.45.2 the traceparent one
-    # (GHSA-mf5v-w3w3-f6cg), which mcp reaches with a value from `params._meta`.
-    "opentelemetry-api>=1.45.2",
+    # header ReDoS (GHSA-xcq7-p3pf-p88h), 1.45.2 the traceparent one
+    # (GHSA-mf5v-w3w3-f6cg) and 1.46.2 bounds raw baggage scanning (#6029),
+    # all reachable with values from `params._meta`.
+    "opentelemetry-api>=1.46.2",
     # beautifulsoup4 (through markdownify) asks only for soupsieve>=1.6.1; 4.0 is
     # the first release clear of GHSA-mmhr-3c5m-f64f, GHSA-7g44-g9rc-x53w and
     # GHSA-6655-6qjp-jx7x. The converter matches no CSS selector, so the major

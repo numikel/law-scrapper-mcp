@@ -2,7 +2,7 @@
 
 ## Overview
 
-Test suite for Law Scrapper MCP v4.7.0, covering models, services, stores, the Sejm API
+Test suite for Law Scrapper MCP v4.7.1, covering models, services, stores, the Sejm API
 client and its egress controls, authentication, the HTTP surface, the 13 tools, pagination
 contracts, and the real MCP transports.
 
@@ -120,7 +120,7 @@ tests/
 │   ├── test_ci_module_gates.py         # Module code gets core's gates: the `changes` filter covers `modules/**`, `lint` and `modules` jobs in ci.yml, the `test` job stays core-only, every action SHA-pinned (ci.yml and release.yml), `check_release.py` mirrors the module commands and the package build; the `packages` job builds, installs and checks the release wheels, release.yml validates and builds through `check_release.py`, every setup-uv step pins the Dockerfile's uv and enables `require-checksums: true`, `audit` covers module dependencies, the filter starts on `scripts/**` and release.yml, the `docker` job checks the installed packages and that modules are off by default and turn on with `-*,<name>`
 │   ├── test_config.py                  # Settings defaults, env parsing, validation bounds (rate, pause, log_level, shutdown_grace), pattern limits; `LAW_MCP_CONTACT` (URL or e-mail, ASCII, 200 characters, empty refused, input never echoed) and the default-contact startup warning
 │   ├── test_config_helpers.py          # `_host_of` and `is_loopback_entry`: schemes, ports, bracketed IPv6
-│   ├── test_content_processor.py       # HTML→Markdown, PDF→text, section indexing; exact Markdown for `<br>` in judgments, headings and table cells; `<pre>` indentation and linear-time whitespace conversion (`markdownify` 1.2.4); the converter matches no CSS selector (every `soupsieve` entry point refused, with a positive control), so a `soupsieve` release cannot change the Markdown
+│   ├── test_content_processor.py       # HTML→Markdown, PDF→text, section indexing; exact Markdown for `<br>` in judgments, headings and table cells; `<pre>` indentation and linear-time whitespace conversion (`markdownify` 1.2.4); the converter matches no CSS selector (every `soupsieve` entry point refused, with a positive control), so a `soupsieve` release cannot change the Markdown; PDF extraction and inspection never import `PIL` or `pdfplumber.display` (with a positive control), so `pillow` image-processing code is unreachable at runtime
 │   ├── test_context.py                 # Typed AppContext: every lifespan dependency declared, frozen, reachable via `get_app_context`; `module_state` is the last, defaulted field
 │   ├── test_coverage_fixtures.py       # Facts the DU/MP and journal coverage providers rest on, pinned to the 2026-11-08 recordings (`fixtures/sejm/`, the fourth session of `fixtures/edziennik/`): what a measurement reads, and that the journal provider never trusts the first item of a page
 │   ├── test_coverage_gap.py            # The act coverage-gap rule (year gap, freshness gap over 30 days, exactly 30 not a gap), its Polish texts and fallback note, and how the search path carries the message into the hints
@@ -150,7 +150,7 @@ tests/
 │   ├── test_response_enrichment.py     # Search/browse hint generation, pagination hints naming their tool
 │   ├── test_saos_fixtures.py           # Facts about the SAOS case-law API pinned to `fixtures/saos/`: dates that sort first, whole-name division filter, SENTENCE/REASONS pairs, court dictionary codes, 400 for pageSize 101, zero-based pages, an empty page past the end, the division-code filter, the judgment detail reduced to metadata, the Supreme Court chambers (the labour chamber under its long name, the spelling that matched nothing), judge names and names after role cues redacted, the skeletons of judgment details (only tags, court headings and `x` in the text; their facts and original hashes on record, a scan with a positive control), catalogue and stored-file hashes vs PROVENANCE.md
 │   ├── test_sejm_coverage.py           # The DU and MP coverage providers on the 2026-11-08 recordings: what a measurement reads and how many requests it costs, every request through the one injected `SejmApiClient`, the fallback needs no file at runtime
-│   ├── test_server.py                  # 13 tools registered, concrete output schemas, lifespan wiring and configured limits
+│   ├── test_server.py                  # 13 tools registered, concrete output schemas with auto-generated Pydantic property titles omitted (`mcp` >= 2.4.0), lifespan wiring and configured limits
 │   ├── test_server_bootstrap.py        # `build_http_app()` / `build_uvicorn_config()`: security kwargs, auth derived from live settings, grace window; `main()` calls the default-contact warning right after the bind warning
 │   ├── test_server_lifespan.py         # Lifespan cleanup survives cancellation and a client whose `close()` raises
 │   ├── test_source_module_activation.py # `LAW_MCP_SOURCE_MODULES`: syntax errors, left-to-right evaluation (the grammar table, order, the bare-name risk pin, the `-*` image-default pin), unknown names refused only while still enabled and reported otherwise
@@ -218,9 +218,9 @@ tests/
     ├── test_result_pagination.py       # Search/browse/filter/changes pagination over the wire
     ├── test_listing_pagination.py      # `list_loaded_documents` / `list_result_sets` pages
     ├── test_pagination_contract.py     # Every tool classified against the shared pagination contract
-    ├── test_output_contract.py         # structuredContent validates against outputSchema for all 13 tools (jsonschema, Draft 2020-12); the text block is the full JSON copy (spec D6); `openWorldHint` matches upstream traffic on a cold and a warm server
+    ├── test_output_contract.py         # structuredContent validates against outputSchema for all 13 tools (jsonschema, Draft 2020-12); the text block is the full compact JSON copy (`mcp` >= 2.4.0, spec D6); `openWorldHint` matches upstream traffic on a cold and a warm server
     ├── test_stdio_transport.py         # Real STDIO subprocess
-    ├── test_http_transport.py          # ASGI app from `build_http_app()`, DNS-rebinding guards, loopback subprocess, /health under load, a 2025-11-25 handshake with its whole capabilities, a crafted `traceparent` in `_meta` that must not hold the event loop
+    ├── test_http_transport.py          # ASGI app from `build_http_app()`, DNS-rebinding guards (including duplicate `Host`/`Origin` rejection), `GET /mcp` 405 on stateless HTTP, bounded JSON nesting (`pydantic_core.from_json`), loopback subprocess, /health under load, a 2025-11-25 handshake with its whole capabilities, crafted `traceparent` and `baggage` in `_meta` that must not hold the event loop
     ├── test_http_auth.py               # Bearer mode over HTTP: 401 without a token, MCP with one, /health stays open
     └── test_waf_handling_e2e.py        # In-memory Client WAF handling: blocked search skips retries and cools down, `get_act_details` stays unaffected, `support_id` logged server-side only
 ```

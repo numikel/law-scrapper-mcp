@@ -103,14 +103,14 @@ async def test_scope_fields_reach_the_output_schemas() -> None:
         data = _resolve(schema, schema["properties"]["data"])
         scope = _nullable_ref(schema, data["properties"]["result_set_scope"], "ResultSetScope")
         _assert_result_set_scope(schema, scope)
-        assert _property(schema, "total_count") == {"title": "Total Count", "type": "integer"}
+        assert _property(schema, "total_count") == {"type": "integer"}
         assert _property(schema, "result_set_id")["anyOf"] == [{"type": "string"}, {"type": "null"}]
 
     changes = schemas["track_legal_changes"]
     assert changes is not None
     data = _resolve(changes, changes["properties"]["data"])
     _assert_result_set_scope(changes, _nullable_ref(changes, data["properties"]["result_set_scope"], "ResultSetScope"))
-    assert _property(changes, "date_range") == {"title": "Date Range", "type": "string"}
+    assert _property(changes, "date_range") == {"type": "string"}
 
     filtered = schemas["filter_results"]
     assert filtered is not None
@@ -126,14 +126,27 @@ async def test_scope_fields_reach_the_output_schemas() -> None:
     _assert_result_set_scope(
         filtered, _nullable_ref(filtered, data["properties"]["result_set_scope"], "ResultSetScope")
     )
-    assert _property(filtered, "filtered_count") == {"title": "Filtered Count", "type": "integer"}
+    assert _property(filtered, "filtered_count") == {"type": "integer"}
 
     listing = schemas["list_result_sets"]
     assert listing is not None
     entry = _property(listing, "sets[]")
     assert _resolve(listing, entry["properties"]["scope"])["enum"] == ["complete", "page"]
     assert "scope" in entry["required"]
-    assert _property(listing, "sets[].result_count") == {"title": "Result Count", "type": "integer"}
+    assert _property(listing, "sets[].result_count") == {"type": "integer"}
+
+
+async def test_generated_field_titles_are_omitted_from_tool_schemas() -> None:
+    """`mcp` >= 2.4.0 omits auto-generated Pydantic property titles from input and output schemas."""
+    async with Client(app) as client:
+        tools = (await client.list_tools()).tools
+
+    for tool in tools:
+        for prop in tool.input_schema.get("properties", {}).values():
+            assert "title" not in prop, f"{tool.name} inputSchema still carries generated title {prop}"
+        assert tool.output_schema is not None
+        for prop in tool.output_schema.get("properties", {}).values():
+            assert "title" not in prop, f"{tool.name} outputSchema still carries generated title {prop}"
 
 
 async def test_lifespan_yields_services() -> None:

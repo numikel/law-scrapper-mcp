@@ -16,7 +16,8 @@ from law_scrapper_mcp.services.pattern_matching import (
 )
 
 CATASTROPHIC_PATTERN = "(.+)+!"
-COMPILE_TIMEOUT_SECONDS = 3
+COMPILE_BUDGET_SECONDS = 0.5
+SUBPROCESS_TIMEOUT_SECONDS = 10
 EXPENSIVE_RANGE_PATTERNS = [
     "a{1,900}" * 62,
     r"\Q[\E" + "a{1,900}" * 62,
@@ -34,14 +35,19 @@ LONG_TITLE = (
 
 def _compile_in_subprocess(pattern: str) -> subprocess.CompletedProcess[str]:
     """Run compilation in a process that can be terminated on a regression."""
-    script = """
+    script = f"""
 import sys
+from time import perf_counter
 from law_scrapper_mcp.services.pattern_matching import PatternValidationError, compile_pattern
 
+raw = sys.stdin.read()
+started = perf_counter()
 try:
-    compile_pattern(sys.stdin.read(), max_length=512)
+    compile_pattern(raw, max_length=512)
 except PatternValidationError:
-    raise SystemExit(0)
+    if perf_counter() - started < {COMPILE_BUDGET_SECONDS}:
+        raise SystemExit(0)
+    raise SystemExit(2)
 raise SystemExit(1)
 """
     try:
@@ -50,11 +56,11 @@ raise SystemExit(1)
             input=pattern,
             capture_output=True,
             encoding="utf-8",
-            timeout=COMPILE_TIMEOUT_SECONDS,
+            timeout=SUBPROCESS_TIMEOUT_SECONDS,
             check=False,
         )
     except subprocess.TimeoutExpired:
-        pytest.fail(f"compile_pattern() did not finish within {COMPILE_TIMEOUT_SECONDS} second in an isolated process.")
+        pytest.fail(f"compile_pattern() subprocess did not finish within {SUBPROCESS_TIMEOUT_SECONDS} seconds.")
 
 
 def test_long_title_is_representative() -> None:

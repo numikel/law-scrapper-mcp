@@ -1,6 +1,6 @@
 [project]
 name = "law-scrapper-mcp"
-version = "4.7.1"
+version = "4.7.2"
 description = "MCP server for searching, reading and tracking Polish legal acts published by the Sejm (ELI API)."
 readme = "README.md"
 keywords = ["mcp", "model-context-protocol", "polish-law", "legaltech", "sejm", "eli"]

@@ -745,7 +745,7 @@ wheels = [
 
 [[package]]
 name = "law-scrapper-mcp"
-version = "4.7.1"
+version = "4.7.2"
 source = { editable = "." }
 dependencies = [
     { name = "google-re2" },
@@ -814,7 +814,7 @@ requires-dist = [{ name = "law-scrapper-mcp", editable = "." }]
 
 [[package]]
 name = "law-scrapper-mcp-saos"
-version = "4.7.1"
+version = "4.7.2"
 source = { editable = "modules/saos" }
 dependencies = [
     { name = "law-scrapper-mcp" },
@@ -825,7 +825,7 @@ requires-dist = [{ name = "law-scrapper-mcp", editable = "." }]
 
 [[package]]
 name = "law-scrapper-mcp-voivodeship-journals"
-version = "4.7.1"
+version = "4.7.2"
 source = { editable = "modules/voivodeship-journals" }
 dependencies = [
     { name = "law-scrapper-mcp" },

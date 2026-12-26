@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.2] - 2026-12-26
+
+See [docs/changelogs/v4.7.2.md](docs/changelogs/v4.7.2.md) for details.
+
+- **Security & PDF Extraction** — replaced `pdfplumber` with direct `pdfminer.six` (`>=20260107`) in
+  `ContentProcessor`, removing `pdfplumber`, `pillow` (`CVE-2026-137940`) and `pypdfium2` from the
+  dependency tree, published wheels and container image (`pip-audit`: 0 vulnerabilities, no ignores).
+- **PyPI & MCP Registry** — added OIDC Trusted Publishing workflow (`.github/workflows/publish.yml`),
+  MCP Registry manifest (`server.json`, tracked by `scripts/check_release.py`), `mcp-name` README
+  marker, `law-scrapper-mcp` console entry point (`uvx law-scrapper-mcp`), and PyPI package metadata.
+
 ## [4.7.1] - 2026-12-25
 
 See [docs/changelogs/v4.7.1.md](docs/changelogs/v4.7.1.md) for details.

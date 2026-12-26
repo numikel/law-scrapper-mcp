@@ -446,7 +446,13 @@ async def test_a_garbled_text_layer_loads_with_a_warning(
 ) -> None:
     """Synthetic: the `(cid:N)` shape is a hypothesis about old journal PDFs, so a stand-in reader is used."""
     garbled = "Art. 1. " + "(cid:12)(cid:7)" * 40 + " koniec.\nArt. 2. Uchwała wchodzi w życie."
-    monkeypatch.setattr("pdfplumber.open", lambda _stream: _FakePdf([garbled]))
+    from law_scrapper_mcp.services.content_processor import _PdfPage
+
+    monkeypatch.setattr(
+        ContentProcessor,
+        "_iter_pdf_pages",
+        lambda _self, _bytes: iter([_PdfPage(char_count=len(garbled), image_count=0, _text=garbled)]),
+    )
     source = FakeActSource(pdf=b"%PDF-stand-in")
 
     with caplog.at_level(logging.WARNING, logger="law_scrapper_mcp.services.act_service"):

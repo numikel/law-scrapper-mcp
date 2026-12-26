@@ -105,8 +105,9 @@ class TestCheckRelease:
         assert pyproject_match is not None, "Version pattern did not match in pyproject.toml"
         expected_version = pyproject_match.group(1)
 
-        # The test-suite summary carries the version too, and went stale once (#65).
+        # The test-suite summary and MCP Registry manifest carry the version too.
         assert "tests/TEST_SUITE_SUMMARY.md" in check_release.VERSION_FILES
+        assert "server.json" in check_release.VERSION_FILES
 
         sync_ok, ver = check_release.check_version_sync()
         assert sync_ok is True
@@ -151,6 +152,11 @@ class TestCheckRelease:
 
         assert check_release.sync_version_across_files("9.9.9") is True
         assert lock.read_text(encoding="utf-8") == expected
+        import json
+
+        server_meta = json.loads((tmp_path / "server.json").read_text(encoding="utf-8"))
+        assert server_meta["version"] == "9.9.9"
+        assert server_meta["packages"][0]["version"] == "9.9.9"
         for module in released:
             text = module.pyproject.read_text(encoding="utf-8")
             assert re.search(r'^version = "9\.9\.9"$', text, re.MULTILINE), module.distribution

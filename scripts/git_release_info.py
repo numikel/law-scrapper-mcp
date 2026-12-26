@@ -49,6 +49,10 @@ VERSION_FILES: dict[str, tuple[Path, str]] = {
         PROJECT_ROOT / "tests" / "TEST_SUITE_SUMMARY.md",
         r"Law Scrapper MCP v([0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*)",
     ),
+    "server.json": (
+        PROJECT_ROOT / "server.json",
+        r'"version"\s*:\s*"([^"]+)"',
+    ),
 }
 
 CONVENTIONAL_PATTERN = re.compile(

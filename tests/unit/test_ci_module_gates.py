@@ -16,6 +16,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 CI = REPO / ".github" / "workflows" / "ci.yml"
 RELEASE = REPO / ".github" / "workflows" / "release.yml"
+PUBLISH = REPO / ".github" / "workflows" / "publish.yml"
 DOCKERFILE = REPO / "Dockerfile"
 
 sys.path.insert(0, str(REPO / "scripts"))
@@ -60,6 +61,7 @@ def filter_matches(path: str, patterns: list[str]) -> bool:
 
 CI_TEXT = CI.read_text(encoding="utf-8")
 RELEASE_TEXT = RELEASE.read_text(encoding="utf-8")
+PUBLISH_TEXT = PUBLISH.read_text(encoding="utf-8")
 
 
 # --- the filter that starts the jobs -----------------------------------------------------------
@@ -164,7 +166,11 @@ def test_the_core_conformance_step_stays_core_only() -> None:
     assert "--all-packages" not in job_block(CI_TEXT, "test")
 
 
-@pytest.mark.parametrize(("workflow", "minimum"), [(CI_TEXT, 10), (RELEASE_TEXT, 5)], ids=["ci.yml", "release.yml"])
+@pytest.mark.parametrize(
+    ("workflow", "minimum"),
+    [(CI_TEXT, 10), (RELEASE_TEXT, 5), (PUBLISH_TEXT, 4)],
+    ids=["ci.yml", "release.yml", "publish.yml"],
+)
 def test_every_action_is_pinned_to_a_full_commit_sha(workflow: str, minimum: int) -> None:
     uses = re.findall(r"^\s*(?:- )?uses:\s*(\S+)", workflow, flags=re.MULTILINE)
 
@@ -198,7 +204,7 @@ def test_every_setup_uv_step_pins_the_uv_of_the_dockerfile() -> None:
     dockerfile = re.search(r"ghcr\.io/astral-sh/uv:([0-9.]+)", DOCKERFILE.read_text(encoding="utf-8"))
     assert dockerfile is not None, "the Dockerfile no longer pins uv by tag"
 
-    for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT)):
+    for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT), ("publish.yml", PUBLISH_TEXT)):
         versions = setup_uv_versions(workflow)
         assert versions, f"{name} has no setup-uv step"
         assert versions == [dockerfile[1]] * len(versions), name
@@ -230,7 +236,7 @@ def setup_uv_require_checksums(workflow: str) -> list[bool]:
 
 
 def test_every_setup_uv_step_requires_checksums() -> None:
-    for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT)):
+    for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT), ("publish.yml", PUBLISH_TEXT)):
         flags = setup_uv_require_checksums(workflow)
         assert flags, f"{name} has no setup-uv step"
         assert flags == [True] * len(flags), name

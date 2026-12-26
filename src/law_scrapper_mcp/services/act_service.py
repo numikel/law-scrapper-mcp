@@ -165,7 +165,7 @@ class ActService:
                     # other client error keeps its own meaning and propagates (D5).
                     raise ContentNotAvailableError(eli, "html") from exc
                 _reject_if_too_large(eli, len(html.encode("utf-8")), limit, pdf_url)
-                # markdownify, pdfplumber and the section regex are synchronous
+                # markdownify, pdfminer.six and the section regex are synchronous
                 # CPU-bound work. Left in the coroutine they hold the event loop
                 # for seconds, `/health` included. The offload stops at
                 # `ContentProcessor`: `DocumentStore` relies on the absence of

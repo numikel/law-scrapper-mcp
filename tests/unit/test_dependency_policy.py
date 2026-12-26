@@ -129,3 +129,17 @@ def test_reachable_security_floor_is_a_package_dependency(package: str) -> None:
 
     assert len(declared) == 1, f"{package} needs a `>=` floor in [project] dependencies, found {declared}"
     assert _release(declared[0]) >= _release(SECURITY_FLOORS[package])
+
+
+def test_pdf_extraction_uses_pdfminer_without_pillow_or_pdfplumber() -> None:
+    """Text-only PDF extraction must not pull image-rendering libraries (`pillow`, `pypdfium2`)
+    via `pdfplumber`: direct `pdfminer.six` keeps the dependency tree free of image-codec CVEs."""
+    dependencies = _pyproject()["project"]["dependencies"]  # type: ignore[index]
+    overrides = _pyproject()["tool"]["uv"]["override-dependencies"]  # type: ignore[index]
+    locked = _locked_versions()
+
+    assert any(dependency.lower().startswith("pdfminer.six>=") for dependency in dependencies)
+    assert not any(dependency.lower().startswith("pdfplumber") for dependency in dependencies)
+    assert not any(entry.lower().startswith("pillow") for entry in overrides)
+    for forbidden in ("pillow", "pdfplumber", "pypdfium2"):
+        assert forbidden not in locked, f"{forbidden} must not be in uv.lock"

@@ -13,7 +13,7 @@ dependencies = [
     "pydantic-settings>=2.7",
     "python-dateutil>=2.9",
     "markdownify>=0.14",
-    "pdfplumber>=0.11.10",
+    "pdfminer.six>=20260107",
     "pyjwt[crypto]>=2.10.1",
     "uvicorn>=0.31.1",
     # Not imported here: mcp brings it and asks only for >=1.28.0. The floor from
@@ -72,9 +72,6 @@ override-dependencies = [
     # locked (docs/changelogs/v4.4.0.md); the override holds that floor for uv
     # resolutions, and the dev extra repeats it for readers of this file.
     "httpx2>=2.12.0",
-    # pdfplumber asks only for Pillow>=12.2.0; 13.0.0 is the first release that
-    # clears the 37 advisories pip-audit reports against 12.3.0.
-    "pillow>=13.0.0",
     # 2026.10.19 drops the emSign ECC Root CA - G3 (GHSA-6q48-6c7w-9gw2).
     "certifi>=2026.10.19",
     # mcp asks only for opentelemetry-api>=1.28.0; 1.45.1 fixes the tracestate

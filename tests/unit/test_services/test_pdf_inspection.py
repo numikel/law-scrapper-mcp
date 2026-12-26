@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from law_scrapper_mcp.services.content_processor import ContentProcessor
+from law_scrapper_mcp.services.content_processor import ContentProcessor, _PdfPage
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "edziennik"
 
@@ -14,26 +14,18 @@ FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "edziennik"
 class _Page:
     def __init__(self, text: str, *, chars: int | None = None, images: int = 0) -> None:
         self._text = text
-        self.chars = [object()] * (len(text) if chars is None else chars)
-        self.images = [object()] * images
+        self.char_count = len(text) if chars is None else chars
+        self.image_count = images
+
+    def to_pdf_page(self) -> _PdfPage:
+        return _PdfPage(text=self.extract_text(), char_count=self.char_count, image_count=self.image_count)
 
     def extract_text(self) -> str:
         return self._text
 
 
-class _Pdf:
-    def __init__(self, pages: list[_Page]) -> None:
-        self.pages = pages
-
-    def __enter__(self) -> _Pdf:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
 def _stand_in(monkeypatch: pytest.MonkeyPatch, pages: list[_Page]) -> None:
-    monkeypatch.setattr("pdfplumber.open", lambda _stream: _Pdf(pages))
+    monkeypatch.setattr(ContentProcessor, "_iter_pdf_pages", lambda _self, _pdf_bytes: iter(pages))
 
 
 def test_a_recorded_scan_has_pages_but_no_text() -> None:

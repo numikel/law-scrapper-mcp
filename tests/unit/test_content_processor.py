@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -198,39 +198,14 @@ class TestNoCssSelectors:
 
 
 class TestNoPillowAtRuntime:
-    """`pillow` is installed only because `pdfplumber` declares it for `pdfplumber.display`
-    (`Page.to_image()`). `ContentProcessor` extracts text and inspects character/image counts
-    through `pdfminer.six` without ever rendering an image, so `PIL` (including `PIL.ImageMath`,
-    CVE-2026-137940) is never imported on any PDF path."""
+    """`ContentProcessor` extracts PDF text and page counts directly via `pdfminer.six` without
+    `pdfplumber`, `pillow` or `pypdfium2`, so `PIL` is never installed or imported on any PDF path."""
 
-    PIL_MODULES = ("PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageMath", "pdfplumber.display")
-
-    @pytest.fixture
-    def pillow_forbidden(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import sys
-
-        for mod in list(sys.modules):
-            if mod == "PIL" or mod.startswith("PIL.") or mod == "pdfplumber.display":
-                monkeypatch.delitem(sys.modules, mod, raising=False)
-        for mod in self.PIL_MODULES:
-            monkeypatch.setitem(sys.modules, mod, None)  # type: ignore[arg-type]
-
-    @pytest.mark.usefixtures("pillow_forbidden")
-    def test_the_guard_refuses_pillow_and_page_rendering(self, fixtures_dir) -> None:
-        """Positive control: importing `PIL` or calling `Page.to_image()` fails while blocked."""
-        import pdfplumber
-
+    def test_pillow_is_not_installed(self) -> None:
         with pytest.raises(ModuleNotFoundError):
-            import PIL.ImageMath  # noqa: F401
+            import PIL  # noqa: F401
 
-        with (
-            pdfplumber.open(fixtures_dir / "edziennik" / "text_layer.pdf") as pdf,
-            pytest.raises(ModuleNotFoundError),
-        ):
-            pdf.pages[0].to_image()
-
-    @pytest.mark.usefixtures("pillow_forbidden")
-    def test_pdf_extraction_and_inspection_never_import_pillow(
+    def test_pdf_extraction_and_inspection_preserve_layout_without_pillow(
         self, content_processor: ContentProcessor, fixtures_dir
     ) -> None:
         scan_bytes = (fixtures_dir / "edziennik" / "scan_no_text.pdf").read_bytes()
@@ -238,7 +213,10 @@ class TestNoPillowAtRuntime:
 
         assert content_processor.pdf_to_text(scan_bytes) == ""
         extracted = content_processor.pdf_to_text(text_bytes)
-        assert len(extracted) > 1000
+        assert len(extracted) == 8130
+        assert extracted.startswith(
+            "UCHWAŁA NR XLVII/1364/09\nSEJMIKU WOJEWÓDZTWA ŁÓDZKIEGO\nz dnia 3 listopada 2009 r."
+        )
 
         scan_info = content_processor.inspect_pdf(scan_bytes)
         assert scan_info.pages >= 1
@@ -248,6 +226,7 @@ class TestNoPillowAtRuntime:
         text_info = content_processor.inspect_pdf(text_bytes)
         assert text_info.pages == 2
         assert text_info.image_only_pages == 0
+        assert text_info.text == extracted
         assert not text_info.failed
 
 
@@ -259,49 +238,39 @@ class TestPdfToText:
         text = content_processor.pdf_to_text(b"")
         assert text == ""
 
-    @patch("pdfplumber.open")
-    def test_pdf_to_text_with_mock(self, mock_pdfplumber, content_processor: ContentProcessor):
-        """Test PDF to text extraction with mocked pdfplumber."""
-        # Create mock PDF with pages
-        mock_page1 = MagicMock()
-        mock_page1.extract_text.return_value = "Page 1 text"
+    def test_pdf_to_text_with_mock(self, content_processor: ContentProcessor):
+        """Test PDF to text extraction with mocked page iterator."""
+        from law_scrapper_mcp.services.content_processor import _PdfPage
 
-        mock_page2 = MagicMock()
-        mock_page2.extract_text.return_value = "Page 2 text"
-
-        mock_pdf = MagicMock()
-        mock_pdf.__enter__.return_value.pages = [mock_page1, mock_page2]
-
-        mock_pdfplumber.return_value = mock_pdf
-
-        text = content_processor.pdf_to_text(b"fake pdf bytes")
+        pages = [
+            _PdfPage(char_count=11, image_count=0, _text="Page 1 text"),
+            _PdfPage(char_count=11, image_count=0, _text="Page 2 text"),
+        ]
+        with patch.object(ContentProcessor, "_iter_pdf_pages", return_value=iter(pages)):
+            text = content_processor.pdf_to_text(b"fake pdf bytes")
 
         assert "Page 1 text" in text
         assert "Page 2 text" in text
         assert "\n\n" in text  # Pages should be separated
 
-    @patch("pdfplumber.open")
-    def test_pdf_to_text_extraction_failure(self, mock_pdfplumber, content_processor: ContentProcessor):
+    def test_pdf_to_text_extraction_failure(self, content_processor: ContentProcessor):
         """Test that PDF extraction failures are handled gracefully."""
-        mock_pdfplumber.side_effect = Exception("PDF parsing error")
-
-        text = content_processor.pdf_to_text(b"invalid pdf")
+        with patch.object(ContentProcessor, "_iter_pdf_pages", side_effect=Exception("PDF parsing error")):
+            text = content_processor.pdf_to_text(b"invalid pdf")
 
         # Should return empty string on error, not raise
         assert text == ""
 
-    @patch("pdfplumber.open")
-    def test_pdf_to_text_no_text_on_page(self, mock_pdfplumber, content_processor: ContentProcessor):
+    def test_pdf_to_text_no_text_on_page(self, content_processor: ContentProcessor):
         """Test PDF with pages that have no text."""
-        mock_page = MagicMock()
-        mock_page.extract_text.return_value = None
+        from law_scrapper_mcp.services.content_processor import _PdfPage
 
-        mock_pdf = MagicMock()
-        mock_pdf.__enter__.return_value.pages = [mock_page]
-
-        mock_pdfplumber.return_value = mock_pdf
-
-        text = content_processor.pdf_to_text(b"fake pdf")
+        with patch.object(
+            ContentProcessor,
+            "_iter_pdf_pages",
+            return_value=iter([_PdfPage(char_count=0, image_count=0, _text="")]),
+        ):
+            text = content_processor.pdf_to_text(b"fake pdf")
         assert text == ""
 
 

@@ -1,8 +1,9 @@
 [project]
 name = "law-scrapper-mcp"
 version = "4.7.1"
-description = "LawScrapper MCP is an MCP server to monitoring and fetching Polish law acts published by the Polish Sejm, filters them by topic. Then with AI you can summarizes their content using an LLM."
+description = "MCP server for searching, reading and tracking Polish legal acts published by the Sejm (ELI API)."
 readme = "README.md"
+keywords = ["mcp", "model-context-protocol", "polish-law", "legaltech", "sejm", "eli"]
 requires-python = ">=3.13"
 dependencies = [
     "mcp[cli]==2.4.1",
@@ -12,7 +13,7 @@ dependencies = [
     "pydantic-settings>=2.7",
     "python-dateutil>=2.9",
     "markdownify>=0.14",
-    "pdfplumber>=0.11.10",
+    "pdfminer.six>=20260107",
     "pyjwt[crypto]>=2.10.1",
     "uvicorn>=0.31.1",
     # Not imported here: mcp brings it and asks only for >=1.28.0. The floor from
@@ -43,8 +44,15 @@ dev = [
     "pip-audit>=2.10.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/numikel/law-scrapper-mcp"
+Author = "https://michalsk.pl"
+Changelog = "https://github.com/numikel/law-scrapper-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
 law-scrapper = "law_scrapper_mcp.server:main"
+# Same entry point under the distribution name, so `uvx law-scrapper-mcp` works.
+law-scrapper-mcp = "law_scrapper_mcp.server:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -64,9 +72,6 @@ override-dependencies = [
     # locked (docs/changelogs/v4.4.0.md); the override holds that floor for uv
     # resolutions, and the dev extra repeats it for readers of this file.
     "httpx2>=2.12.0",
-    # pdfplumber asks only for Pillow>=12.2.0; 13.0.0 is the first release that
-    # clears the 37 advisories pip-audit reports against 12.3.0.
-    "pillow>=13.0.0",
     # 2026.10.19 drops the emSign ECC Root CA - G3 (GHSA-6q48-6c7w-9gw2).
     "certifi>=2026.10.19",
     # mcp asks only for opentelemetry-api>=1.28.0; 1.45.1 fixes the tracestate

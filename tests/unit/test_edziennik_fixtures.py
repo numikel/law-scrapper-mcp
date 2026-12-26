@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-import pdfplumber
+from law_scrapper_mcp.services.content_processor import ContentProcessor
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "edziennik"
 PROVENANCE = FIXTURES / "PROVENANCE.md"
@@ -181,13 +181,17 @@ def test_a_host_ignores_the_publisher_code_it_is_asked_for() -> None:
 
 
 def test_a_scanned_pdf_has_images_and_no_text_while_the_other_has_a_text_layer() -> None:
-    """Real pdfplumber, no mock: the distinction FR-007 needs between a scan and a text PDF."""
-    with pdfplumber.open(FIXTURES / "scan_no_text.pdf") as scan:
-        assert scan.pages
-        assert all((page.extract_text() or "").strip() == "" for page in scan.pages)
-        assert all(len(page.images) >= 1 for page in scan.pages)
-    with pdfplumber.open(FIXTURES / "text_layer.pdf") as layered:
-        assert "".join((page.extract_text() or "") for page in layered.pages).strip()
+    """Real pdfminer.six extraction, no mock: the distinction FR-007 needs between a scan and a text PDF."""
+    processor = ContentProcessor()
+    scan = processor.inspect_pdf((FIXTURES / "scan_no_text.pdf").read_bytes())
+    assert scan.pages >= 1
+    assert scan.text.strip() == ""
+    assert scan.image_only_pages == scan.pages
+    assert not scan.failed
+
+    layered = processor.inspect_pdf((FIXTURES / "text_layer.pdf").read_bytes())
+    assert layered.text.strip()
+    assert not layered.failed
 
 
 def test_a_comma_separated_keyword_list_is_not_an_intersection() -> None:

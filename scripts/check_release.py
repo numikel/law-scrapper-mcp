@@ -64,6 +64,11 @@ VERSION_FILES: dict[str, tuple[Path, str, str]] = {
         r"(Law Scrapper MCP v)[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*",
         r"Law Scrapper MCP v([0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*)",
     ),
+    "server.json": (
+        PROJECT_ROOT / "server.json",
+        r'("version"\s*:\s*")[^"]+(")',
+        r'"version"\s*:\s*"([^"]+)"',
+    ),
 }
 
 CORE_DISTRIBUTION = "law-scrapper-mcp"
@@ -223,6 +228,10 @@ def sync_version_across_files(target_version: str) -> bool:
             )
         elif key in ("CLAUDE.md", "tests/TEST_SUITE_SUMMARY.md"):
             new_content = re.sub(replace_pattern, r"\g<1>" + clean_version, content, count=1, flags=re.MULTILINE)
+        elif key == "server.json":
+            new_content = re.sub(
+                replace_pattern, r"\g<1>" + clean_version + r"\g<2>", content, count=0, flags=re.MULTILINE
+            )
         else:
             new_content = re.sub(
                 replace_pattern, r"\g<1>" + clean_version + r"\g<2>", content, count=1, flags=re.MULTILINE
@@ -257,6 +266,22 @@ def check_version_sync(expected_version: str | None = None) -> tuple[bool, str |
             continue
 
         content = file_path.read_text(encoding="utf-8")
+        if key == "server.json":
+            matches = re.findall(search_pattern, content, re.MULTILINE)
+            if matches and len(set(matches)) == 1:
+                ver = matches[0]
+                versions[key] = ver
+                if clean_expected and ver != clean_expected:
+                    print(f"  [FAIL] {key}: {ver} (expected {clean_expected})")
+                    all_ok = False
+                else:
+                    print(f"  [OK] {key}: {ver}")
+            else:
+                print(f"  [FAIL] {key}: Version pattern match failed or inconsistent ({matches})")
+                versions[key] = None
+                all_ok = False
+            continue
+
         match = re.search(search_pattern, content, re.MULTILINE)
         if match:
             ver = match.group(1)

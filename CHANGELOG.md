@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.4] - 2026-12-31
+
+See [docs/changelogs/v4.7.4.md](docs/changelogs/v4.7.4.md) for details.
+
+- **Security & HTTP Rate Limiting (`#75`)** — narrowed the `/health` rate-limit exemption to direct
+  loopback `GET`/`HEAD` probes carrying no reverse-proxy forwarding headers (`X-Forwarded-For`,
+  `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Proto`), metering proxied loopback
+  clients behind same-host reverse proxies while keeping container healthchecks exempt and
+  `ExemptPathCredentialStripper` unconditional.
+- **Tool Docstrings, AST Guard & Docs (`#82`)** — completed Polish `"Kiedy użyć:"` /
+  `"Kiedy NIE używać:"` decision trees on `track_legal_changes`, `calculate_legal_date`, and
+  `analyze_act_relationships`, fixed three minor docstring drifts (`search_legal_acts`,
+  `list_result_sets`, `get_act_details`), enforced decision trees and ≥5 examples across core and
+  source modules in `tests/unit/test_tool_architecture.py`, and updated `README.md`, `CLAUDE.md`,
+  `docs/source-modules.md`, and `tests/TEST_SUITE_SUMMARY.md`.
+
 ## [4.7.3] - 2026-12-31
 
 See [docs/changelogs/v4.7.3.md](docs/changelogs/v4.7.3.md) for details.

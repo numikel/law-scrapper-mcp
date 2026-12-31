@@ -6,7 +6,7 @@ A comprehensive Model Context Protocol (MCP) server for accessing and analyzing 
 
 ![Python version](https://img.shields.io/badge/python-3.13+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Version](https://img.shields.io/badge/version-4.7.3-orange.svg)
+![Version](https://img.shields.io/badge/version-4.7.4-orange.svg)
 
 <a href="https://glama.ai/mcp/servers/@numikel/law-scrapper-mcp">
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@numikel/law-scrapper-mcp/badge" alt="Law Scrapper MCP server" />
@@ -242,10 +242,11 @@ The list-valued settings — `LAW_MCP_ALLOWED_HOSTS`, `LAW_MCP_ALLOWED_ORIGINS`,
 | `LAW_MCP_AUTH_REQUIRED_SCOPES` | `[]` (none) | Scopes a presented token must carry, checked by `RequireAuthMiddleware`. Meaningful in `oauth` mode only: under `bearer` the static verifier would grant exactly these scopes to every holder of the token, so the check could never restrict anything — a non-empty value with `LAW_MCP_AUTH_MODE=bearer` is therefore rejected at startup |
 | `LAW_MCP_AUTH_ALGORITHMS` | `RS256, ES256` | JWT signature algorithm allowlist passed to the decoder; never read from the token header |
 | `LAW_MCP_AUTH_JWKS_CACHE_TTL` | `3600` | Seconds a fetched JWKS key set is cached before re-fetching |
-| `LAW_MCP_RATE_LIMIT_ENABLED` | `true` | Whether the per-client rate limiter wraps the HTTP app. `/health` is exempt only when the caller is a loopback peer (container healthchecks); any other peer is metered like every other request |
+| `LAW_MCP_RATE_LIMIT_ENABLED` | `true` | Whether the per-client rate limiter wraps the HTTP app. `/health` is exempt only for direct loopback `GET`/`HEAD` probes carrying no forwarding headers (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Proto`); proxied loopback traffic and all other peers or methods are metered like any other request |
 | `LAW_MCP_RATE_LIMIT_REQUESTS` | `60` | Requests allowed per `LAW_MCP_RATE_LIMIT_WINDOW` before throttling |
 | `LAW_MCP_RATE_LIMIT_WINDOW` | `60.0` | Rate limit window in seconds |
 | `LAW_MCP_RATE_LIMIT_BURST` | `10` | Token bucket capacity — how many requests can arrive back-to-back before `429` |
+| `LAW_MCP_TRUSTED_PROXIES` | `[]` (none) | Reverse-proxy IP addresses or CIDRs whose `X-Forwarded-For` header is trusted to derive per-client rate-limit buckets. Unset, `X-Forwarded-For` is ignored and proxied clients share the proxy's bucket. Setting a loopback proxy here still keeps direct local healthchecks (without forwarding headers) exempt while metering proxied `/health` calls per client |
 | `LAW_MCP_LOG_LEVEL` | `INFO` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (case-insensitive). Aliases such as `WARN` are rejected at startup on both transports instead of working on one and crashing the other. `httpx`'s own request lines, which carry the full query URL, never go below `WARNING` regardless of this setting |
 | `LAW_MCP_LOG_FORMAT` | `text` | Log format: `text` or `json` |
 | `LAW_MCP_CONTACT` | `https://github.com/numikel/law-scrapper-mcp` | Primary contact written into the `User-Agent` of every request to an upstream host: an `http(s)://` URL (e.g. your service URL or project repository) or an e-mail address, in ASCII without spaces or parentheses, at most 200 characters. A URL needs a host and may not carry a user name or password (the value is sent as written to every upstream host). An e-mail is sent as `mailto:<address>`. An invalid or empty value stops startup; unset the variable to keep the default. See "Identity towards upstream hosts" |
@@ -356,9 +357,13 @@ LAW_MCP_ALLOWED_ORIGINS='https://mcp.example.com' \
 Providers issuing opaque tokens (GitHub) are not supported — they would require
 RFC 7662 introspection. TLS termination stays with the reverse proxy.
 `/health` is intentionally unauthenticated so container healthchecks work; it
-exposes the server version and circuit-breaker state. It is exempt from the
-rate limiter only for loopback peers — a probe arriving from another host is
-metered like any other request.
+exposes the server version, upstream circuit-breaker state, active `sources`,
+and (when active) `waf_blocked_until`. It is exempt from the rate limiter only
+for direct loopback `GET`/`HEAD` probes carrying no forwarding headers — probes
+arriving from another host, through a same-host reverse proxy (with
+`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`, or
+`X-Forwarded-Proto`), or with other HTTP methods are metered like any other
+request.
 
 Rate limiting is always on for HTTP: `60` requests per `60 s`, burst `10`.
 Behind a proxy, set `LAW_MCP_TRUSTED_PROXIES` (addresses or CIDRs) — otherwise

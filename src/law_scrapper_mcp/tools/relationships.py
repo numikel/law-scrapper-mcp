@@ -54,7 +54,22 @@ def register(mcp: MCPServer[AppContext]) -> None:
         Przeanalizuj powiązania i referencje między aktami prawnymi.
 
         Zwraca informacje o aktach zmienionych, zmieniających, uchylonych,
-        podstawie prawnej i tekstach jednolitych.
+        podstawie prawnej i tekstach jednolitych. Obsługuje także akty z aktywnych
+        modułów źródeł (np. dzienników wojewódzkich POL_WOJ_*, gdzie klucze relacji
+        pochodzą bezpośrednio z danego dziennika).
+
+        Kiedy użyć:
+        - Aby zbadać powiązania i referencje konkretnego aktu (co go zmieniło lub uchyliło,
+          jakie akty zmienił, jaka jest jego podstawa prawna lub tekst jednolity) albo
+          przefiltrować powiązania po typie relacji.
+
+        Kiedy NIE używać:
+        - Aby pobrać podstawowe metadane, status, spis treści lub załadować treść aktu
+          → użyj get_act_details.
+        - Aby porównać metadane dwóch konkretnych aktów → użyj compare_acts.
+        - Aby śledzić nowe publikacje w zakresie dat → użyj track_legal_changes.
+        - Aby przeczytać tekst aktu zmieniającego → najpierw załaduj go przez
+          get_act_details(load_content=True), a następnie użyj read_act_content.
 
         Przykłady:
         - analyze_act_relationships(eli="DU/2024/1716") - Wszystkie powiązania

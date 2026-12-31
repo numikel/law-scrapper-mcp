@@ -23,13 +23,24 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 # A hardcoded list, not a setting: making it configurable would allow an
 # operator to put the container healthcheck under the limit, which is precisely
-# the outage this exemption prevents (D12). The exemption applies to loopback
-# peers only (#39): the probe in docker-compose.yml runs inside the container,
-# so it always arrives from 127.0.0.1 or ::1, while a remote peer looping over
-# `/health` is metered like any other request. `ExemptPathCredentialStripper`
-# is not narrowed the same way — the credential must not reach the verifier on
-# this path from anyone.
+# the outage this exemption prevents (D12). The exemption applies only to
+# direct loopback GET/HEAD probes without forwarding headers (#39, #75): the
+# probe in docker-compose.yml runs inside the container, so it arrives directly
+# from 127.0.0.1 or ::1 with no proxy headers, while a remote peer or a request
+# arriving through a local reverse proxy on loopback is metered like any other
+# request. `ExemptPathCredentialStripper` is not narrowed the same way — the
+# credential must not reach the verifier on this path from anyone.
 EXEMPT_PATHS = frozenset({"/health"})
+EXEMPT_METHODS = frozenset({"GET", "HEAD"})
+_FORWARDING_HEADERS = frozenset(
+    {
+        b"x-forwarded-for",
+        b"forwarded",
+        b"x-real-ip",
+        b"x-forwarded-host",
+        b"x-forwarded-proto",
+    }
+)
 
 
 @dataclass
@@ -67,7 +78,7 @@ class RateLimitMiddleware:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        if scope.get("path") in EXEMPT_PATHS and _is_loopback_peer(scope):
+        if _is_exempt_health_probe(scope):
             await self._app(scope, receive, send)
             return
 
@@ -170,11 +181,11 @@ def _is_ip_address(value: str) -> bool:
 
 
 def _is_loopback_peer(scope: Scope) -> bool:
-    """Whether the connection itself — not any forwarded header — is local.
+    """Whether the TCP peer itself — ignoring any forwarded headers — is loopback.
 
     A scope without a client address cannot prove it is local, so it is not.
-    `X-Forwarded-For` is deliberately ignored here: the exemption is about the
-    container's own probe, which never goes through a proxy.
+    Forwarding headers are checked separately in `_has_forwarding_header` so a
+    local reverse proxy on 127.0.0.1 or ::1 cannot bypass metering (#75).
     """
     client = scope.get("client")
     if not client:
@@ -183,6 +194,26 @@ def _is_loopback_peer(scope: Scope) -> bool:
         return ip_address(client[0]).is_loopback
     except ValueError:
         return False
+
+
+def _has_forwarding_header(scope: Scope) -> bool:
+    """Whether the request carries any proxy forwarding header, even if empty.
+
+    Presence alone disqualifies a loopback connection from the health-probe
+    exemption: a direct local probe never sends forwarding headers, whereas a
+    reverse proxy on loopback (nginx, Caddy, Traefik) attaches at least one.
+    """
+    return any(name.lower() in _FORWARDING_HEADERS for name, _ in scope.get("headers", []))
+
+
+def _is_exempt_health_probe(scope: Scope) -> bool:
+    """Whether a request is a direct loopback health probe exempt from metering."""
+    return (
+        scope.get("path") in EXEMPT_PATHS
+        and scope.get("method") in EXEMPT_METHODS
+        and _is_loopback_peer(scope)
+        and not _has_forwarding_header(scope)
+    )
 
 
 def _without_authorization(scope: Scope) -> Scope:

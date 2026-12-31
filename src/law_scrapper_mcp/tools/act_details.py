@@ -58,13 +58,15 @@ def register(mcp: MCPServer[AppContext]) -> None:
         Ustaw load_content=True aby załadować treść — to wymagane przed użyciem
         read_act_content (czytanie sekcji) i search_in_act (wyszukiwanie w treści).
 
-        Kiedy użyć: Aby zobaczyć metadane aktu (status, daty, spis treści).
-        Kiedy NIE używać: Aby czytać treść aktu → użyj read_act_content (po załadowaniu).
+        Kiedy użyć: Aby zobaczyć metadane aktu (status, daty, spis treści) lub załadować jego treść (load_content=True).
+        Kiedy NIE używać:
+        - Aby czytać treść aktu → użyj read_act_content (po załadowaniu).
+        - Aby analizować lub filtrować pełny graf powiązań i referencji aktu → użyj analyze_act_relationships.
 
         Przykłady:
         - get_act_details(eli="DU/2024/1692") - Metadane i spis treści
         - get_act_details(eli="DU/2024/1692", load_content=True) - Załaduj treść do analizy
-        - get_act_details(eli="DU/2024/1716") - Sprawdź status, daty i referencje
+        - get_act_details(eli="DU/2024/1716") - Sprawdź status, daty i dostępne formaty
         - get_act_details(eli="MP/2024/100") - Akt z Monitora Polskiego
         - get_act_details(eli="DU/2021/1500") - Sprawdź status i daty obowiązywania
         """

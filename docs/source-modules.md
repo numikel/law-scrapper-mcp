@@ -74,8 +74,9 @@ rules over every `modules/*/src/law_scrapper_mcp_*/tools/` package:
   writes needs its own named preset there);
 - the handler is wrapped in `@handle_tool_errors`, reads the context only through `get_app_context`, awaits
   at most once and builds no f-string outside a hint;
-- parameters use `typing.Annotated` with Polish descriptions; the docstring carries a "Kiedy użyć" /
-  "Kiedy NIE używać" tree and at least five examples;
+- parameters use `typing.Annotated` with Polish descriptions; the docstring carries `"Kiedy użyć:"` /
+  `"Kiedy NIE używać:"` markers and at least five `- <tool_name>(...` usage examples (enforced by
+  `tests/unit/test_tool_architecture.py`);
 - the tool returns `EnrichedResponse[...]` with hints, so it has a native `outputSchema`.
 
 Orchestration and response text belong in the module's own service code, not in the adapter.

@@ -315,3 +315,78 @@ def test_address_forwarded_for_still_becomes_the_key() -> None:
     client.get("/mcp", headers={"X-Forwarded-For": "203.0.113.7"})
 
     assert middleware._buckets.keys() == {"203.0.113.7"}
+
+
+@pytest.mark.parametrize(
+    ("header_name", "header_value"),
+    [
+        ("X-Forwarded-For", "203.0.113.5"),
+        ("X-Forwarded-For", ""),
+        ("Forwarded", "for=203.0.113.5"),
+        ("X-Real-IP", "203.0.113.5"),
+        ("X-Forwarded-Host", "mcp.example.com"),
+        ("X-Forwarded-Proto", "https"),
+    ],
+)
+@pytest.mark.parametrize("trusted_proxies", [[], ["127.0.0.1"]])
+def test_health_through_a_loopback_proxy_is_metered(
+    header_name: str,
+    header_value: str,
+    trusted_proxies: list[str],
+) -> None:
+    """#75: a loopback peer carrying any forwarding header is proxied, not local."""
+    client = build_client(requests=1, burst=1, trusted_proxies=trusted_proxies)
+    headers = {header_name: header_value}
+    assert client.get("/health", headers=headers).status_code == 200
+    assert client.get("/health", headers=headers).status_code == 429
+
+
+def test_health_through_trusted_loopback_proxy_splits_buckets_per_client() -> None:
+    """#75: proxied `/health` gets per-client buckets while direct loopback stays exempt."""
+    client = build_client(requests=1, burst=1, trusted_proxies=["127.0.0.0/8"])
+    assert [client.get("/health", headers={"X-Forwarded-For": "203.0.113.5"}).status_code for _ in range(2)] == [
+        200,
+        429,
+    ]
+    assert [client.get("/health", headers={"X-Forwarded-For": "203.0.113.6"}).status_code for _ in range(2)] == [
+        200,
+        429,
+    ]
+    assert [client.get("/health").status_code for _ in range(3)] == [200, 200, 200]
+
+
+def test_direct_loopback_health_stays_exempt_even_when_loopback_is_a_trusted_proxy() -> None:
+    """A direct loopback health probe with no forwarding headers stays exempt."""
+    client = build_client(requests=1, burst=1, trusted_proxies=["127.0.0.0/8"])
+    assert [client.get("/health").status_code for _ in range(10)] == [200] * 10
+
+
+def test_health_head_from_loopback_is_exempt_but_post_is_metered() -> None:
+    """Only GET and HEAD probes from loopback are exempt; POST is metered."""
+    client = build_client(requests=1, burst=1)
+    assert [client.head("/health").status_code for _ in range(5)] == [200] * 5
+    assert [client.post("/health").status_code for _ in range(2)] == [405, 429]
+
+
+def test_ipv6_loopback_health_with_forwarding_header_is_metered() -> None:
+    """IPv6 loopback with a forwarding header is treated as proxied and metered."""
+    client = build_client(requests=1, burst=1, client=("::1", 50000))
+    headers = {"X-Forwarded-For": "2001:db8::1"}
+    assert [client.get("/health", headers=headers).status_code for _ in range(2)] == [200, 429]
+
+
+def test_stripper_still_removes_authorization_on_proxied_health() -> None:
+    """Credential stripping on `/health` stays unconditional even when proxied."""
+    client, seen = build_stripper_client()
+
+    response = client.get(
+        "/health",
+        headers={
+            "Authorization": "Bearer some.jwt.value",
+            "X-Forwarded-For": "203.0.113.5",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "authorization" not in seen[0]
+    assert "x-forwarded-for" in seen[0]

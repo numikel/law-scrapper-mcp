@@ -6,12 +6,12 @@
     "url": "https://github.com/numikel/law-scrapper-mcp",
     "source": "github"
   },
-  "version": "4.7.3",
+  "version": "4.7.4",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "law-scrapper-mcp",
-      "version": "4.7.3",
+      "version": "4.7.4",
       "transport": {
         "type": "stdio"
       }

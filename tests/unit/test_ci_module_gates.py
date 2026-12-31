@@ -203,6 +203,11 @@ def setup_uv_versions(workflow: str) -> list[str | None]:
 def test_every_setup_uv_step_pins_the_uv_of_the_dockerfile() -> None:
     dockerfile = re.search(r"ghcr\.io/astral-sh/uv:([0-9.]+)", DOCKERFILE.read_text(encoding="utf-8"))
     assert dockerfile is not None, "the Dockerfile no longer pins uv by tag"
+    pinned_tuple = tuple(int(part) for part in dockerfile[1].split("."))
+    # 0.13.4 removes the emSign/eMudhra root CA (GHSA-hq85-5cpj-mr62), 0.13.5 rejects
+    # compromised eMudhra intermediate keys, and 0.13.10 addresses GHSA-vjvj-3m3f-fgmm;
+    # 0.13.12 is the latest uv release covered by setup-uv v10.4.2 bundled checksums.
+    assert pinned_tuple >= (0, 13, 12), f"Dockerfile pins uv {dockerfile[1]} below security floor 0.13.12"
 
     for name, workflow in (("ci.yml", CI_TEXT), ("release.yml", RELEASE_TEXT), ("publish.yml", PUBLISH_TEXT)):
         versions = setup_uv_versions(workflow)
@@ -283,7 +288,7 @@ def test_the_release_workflow_validates_and_builds_every_released_package() -> N
     assert BUILD_PACKAGES in build
     assert "uv build" not in build, "a bare uv build releases the core only"
     assert "files: |" in release_job and "dist/*" in release_job
-    assert "softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3" in release_job
+    assert "softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5" in release_job
 
 
 def test_the_docker_job_proves_the_image_ships_every_module_installed_and_off() -> None:

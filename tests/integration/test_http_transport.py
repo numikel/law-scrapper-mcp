@@ -600,6 +600,60 @@ async def test_live_http_discovery_tools_success_and_error(live_http_server: str
 
 
 @pytest.mark.anyio
+async def test_handshake_era_concurrent_sse_streams_and_error_payloads(live_http_server: str) -> None:
+    """Concurrent 2025-11-25 SSE streams and clean post-burst reuse over live uvicorn.
+
+    Guards the `sse-starlette` 5.x (shared per-loop shutdown poll task, strict event/id validation,
+    closing-body send_timeout), `anyio` 4.17 and `httpx2` 2.18.4 boundary on real SSE frames
+    carrying both structured success payloads and Polish UTF-8 error text.
+    """
+    import asyncio
+
+    import httpx2
+
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "Mcp-Protocol-Version": HANDSHAKE_ERA_VERSION,
+        "Authorization": f"Bearer {LIVE_SERVER_TOKEN}",
+    }
+
+    async def post_sse(client: httpx2.AsyncClient, request_id: int, params: dict[str, object]) -> dict[str, object]:
+        response = await client.post(
+            live_http_server,
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": request_id, "method": "tools/call", "params": params},
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        events = [line for line in response.text.splitlines() if line.startswith("data: ")]
+        assert len(events) == 1
+        return json.loads(events[0].removeprefix("data: "))["result"]
+
+    async with httpx2.AsyncClient(timeout=10) as client:
+        burst = await asyncio.gather(
+            post_sse(client, 1, {"name": "calculate_legal_date", "arguments": {"days": 1, "base_date": "2026-01-01"}}),
+            post_sse(client, 2, {"name": "calculate_legal_date", "arguments": {"days": 5, "base_date": "2026-01-01"}}),
+            post_sse(client, 3, {"name": "get_act_details", "arguments": {"eli": "INVALID"}}),
+            post_sse(client, 4, {"name": "calculate_legal_date", "arguments": {"days": 10, "base_date": "2026-01-01"}}),
+        )
+        followup = await post_sse(
+            client, 5, {"name": "calculate_legal_date", "arguments": {"days": 2, "base_date": "2026-01-01"}}
+        )
+
+    assert burst[0]["isError"] is False
+    assert burst[0]["structuredContent"]["data"]["calculated_date"] == "2026-01-02"  # type: ignore[index]
+    assert burst[1]["isError"] is False
+    assert burst[1]["structuredContent"]["data"]["calculated_date"] == "2026-01-06"  # type: ignore[index]
+    assert burst[2]["isError"] is True
+    assert any("Nieprawidłowy format ELI" in item.get("text", "") for item in burst[2]["content"])  # type: ignore[attr-defined]
+    assert burst[3]["isError"] is False
+    assert burst[3]["structuredContent"]["data"]["calculated_date"] == "2026-01-11"  # type: ignore[index]
+    assert followup["isError"] is False
+    assert followup["structuredContent"]["data"]["calculated_date"] == "2026-01-03"  # type: ignore[index]
+
+
+@pytest.mark.anyio
 async def test_live_server_enforces_allowlist_and_statelessness(live_http_server: str) -> None:
     """Guard the real process, `main()` → `build_uvicorn_config()` → `build_http_app()`.
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.3] - 2026-12-31
+
+See [docs/changelogs/v4.7.3.md](docs/changelogs/v4.7.3.md) for details.
+
+- **Security & Dependency Floors** — raised `[tool.uv]` security floors for `anyio` (`4.16.0 → 4.17.0`,
+  `GHSA-rj4j-hmqp-rh3q`, `#1501`) and `python-dotenv` (`1.2.4 → 1.2.5`, `CVE-2026-142609` /
+  `GHSA-3f4c-pq79-c39p`), upgraded `uv` across `Dockerfile` and workflows (`0.12.22 → 0.13.12`,
+  `GHSA-hq85-5cpj-mr62`, `GHSA-vjvj-3m3f-fgmm`, keeping `setup-uv` `require-checksums: true`), and
+  verified `pip-audit` reports zero known vulnerabilities.
+- **Dependencies & Release Workflow** — upgraded `sse-starlette` (`4.0.1 → 5.0.1`), `httpx2`/`httpcore2`
+  (`2.18.2 → 2.18.4`), `annotated-types` (`0.8.0 → 0.9.0`), `typer` (`0.29.5 → 0.35.0`) and dev-only
+  `coverage` (`7.18.0 → 7.18.1`), bumped `softprops/action-gh-release` (`3.1.0 → 3.1.1`, commit-SHA
+  pinned, superseding Dependabot #130), and added concurrent `2025-11-25` SSE stream regression tests
+  with byte-identical `tools/list` schemas across core and released modules.
+
 ## [4.7.2] - 2026-12-26
 
 See [docs/changelogs/v4.7.2.md](docs/changelogs/v4.7.2.md) for details.

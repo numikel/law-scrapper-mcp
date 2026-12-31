@@ -19,6 +19,11 @@ SECURITY_FLOORS = {
     "soupsieve": "4.0",
     # Dev-only (pip-audit -> cachecontrol[filecache]); 4.3.0 clears 30 advisories against 4.2.4.
     "filelock": "4.3.0",
+    # GHSA-rj4j-hmqp-rh3q (UNIX socket local_mode symlink race) and #1501 (path-like command
+    # shell injection in run_process/open_process), both fixed in 4.17.0.
+    "anyio": "4.17.0",
+    # GHSA-3f4c-pq79-c39p / CVE-2026-142609 (unquoted shell keys in `dotenv list`), fixed in 1.2.5.
+    "python-dotenv": "1.2.5",
 }
 
 # The floors among them whose advisory can be triggered through this server. An override protects

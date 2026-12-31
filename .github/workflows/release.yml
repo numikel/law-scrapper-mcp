@@ -38,7 +38,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # Same uv as the Dockerfile; tests/unit/test_ci_module_gates.py keeps them equal.
-          version: "0.12.22"
+          version: "0.13.12"
           require-checksums: true
           enable-cache: true
 
@@ -81,7 +81,7 @@ jobs:
           sha256sum * > checksums.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           body_path: docs/changelogs/v${{ env.VERSION }}.md
           files: |

@@ -226,12 +226,14 @@ def register(mcp: MCPServer[AppContext]) -> None:
         """
         Wyświetl aktywne zestawy wyników przechowywane w pamięci.
 
-        Każde wyszukiwanie (search_legal_acts, browse_acts, track_legal_changes)
-        oraz filtrowanie (filter_results) tworzy zestaw wyników z unikalnym result_set_id.
-        To narzędzie pokazuje aktywne zestawy (TTL: 1h) wraz z metadanymi paginacji.
+        Każde wyszukiwanie aktów (search_legal_acts, browse_acts, track_legal_changes),
+        wyszukiwanie orzeczeń z aktywnych modułów źródeł oraz filtrowanie (filter_results)
+        tworzy zestaw wyników z unikalnym result_set_id. To narzędzie pokazuje aktywne
+        zestawy aktów i orzeczeń (TTL: 1h) wraz z metadanymi paginacji.
 
-        Kiedy użyć: Aby sprawdzić jakie result_set_id są dostępne do filtrowania.
-        Kiedy NIE używać: Do wyszukiwania nowych aktów → użyj search_legal_acts.
+        Kiedy użyć: Aby sprawdzić, jakie result_set_id (aktów lub orzeczeń) są dostępne do filtrowania.
+        Kiedy NIE używać: Do wyszukiwania nowych aktów lub orzeczeń → użyj search_legal_acts
+        albo narzędzia wyszukiwania orzeczeń aktywnego modułu źródeł.
 
         Przykłady:
         - list_result_sets() - Pierwsza strona aktywnych zestawów

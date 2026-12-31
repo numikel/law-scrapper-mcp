@@ -127,7 +127,8 @@ def register(mcp: MCPServer[AppContext]) -> None:
         ] = "standard",
     ) -> EnrichedResponse[SearchOutput]:
         """
-        Wyszukaj polskie akty prawne z Dziennika Ustaw (DU) i Monitora Polskiego (MP).
+        Wyszukaj polskie akty prawne z Dziennika Ustaw (DU), Monitora Polskiego (MP)
+        oraz aktywnych modułów źródeł (np. dzienników wojewódzkich).
 
         UWAGA: Wszystkie słowa kluczowe muszą wystąpić jednocześnie (logika AND).
         Szukaj jednego słowa na raz dla logiki OR.

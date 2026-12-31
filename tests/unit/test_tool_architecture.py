@@ -36,6 +36,8 @@ MODULE_TOOL_ROOTS = sorted((REPO_ROOT / "modules").glob("*/src/law_scrapper_mcp_
 SKIPPED_MODULES = {"__init__.py", "error_handling.py"}
 MAX_AWAITS_PER_HANDLER = 1
 HINT_FACTORIES = {"Hint"}
+DECISION_TREE_MARKERS = ("Kiedy użyć:", "Kiedy NIE używać:")
+MIN_DOCSTRING_EXAMPLES = 5
 PRESET_MODULE = "law_scrapper_mcp.tools.annotations"
 PRESET_SOURCE = TOOLS_ROOT / "annotations.py"
 EXPECTED_TOOL_COUNT = len(EXPECTED_TOOLS)
@@ -197,6 +199,40 @@ def _tool_module(imports: str, arguments: str, *, sync: bool = False) -> ast.Mod
                 f"    @mcp.tool({arguments})",
                 f"    {'def' if sync else 'async def'} tool(ctx):",
                 "        return None",
+            ]
+        )
+    )
+
+
+def _docstring_problems(tree: ast.Module) -> list[str]:
+    """Every tool docstring must carry a decision tree and enough call examples."""
+    problems: list[str] = []
+    for handler in _handlers(tree):
+        docstring = ast.get_docstring(handler) or ""
+        for marker in DECISION_TREE_MARKERS:
+            if marker not in docstring:
+                problems.append(f"{handler.name}: docstring must contain {marker!r}")
+        prefix = f"- {handler.name}("
+        examples = sum(1 for line in docstring.splitlines() if line.strip().startswith(prefix))
+        if examples < MIN_DOCSTRING_EXAMPLES:
+            problems.append(
+                f"{handler.name}: docstring must list at least {MIN_DOCSTRING_EXAMPLES} examples "
+                f"starting with {prefix!r} (found {examples})"
+            )
+    return problems
+
+
+def _tool_module_with_docstring(docstring: str | None, *, sync: bool = False) -> ast.Module:
+    """Parse a module with one `@mcp.tool(...)` handler named `tool` and the given docstring."""
+    body = [f"        {docstring!r}", "        return None"] if docstring is not None else ["        return None"]
+    return ast.parse(
+        "\n".join(
+            [
+                IMPORT_LOCAL,
+                "def register(mcp):",
+                "    @mcp.tool(title='Narzędzie', annotations=READ_ONLY_LOCAL)",
+                f"    {'def' if sync else 'async def'} tool(ctx):",
+                *body,
             ]
         )
     )
@@ -500,6 +536,100 @@ def test_the_annotation_guard_covers_sync_handlers_and_named_presets() -> None:
     assert with_write_preset == {"READ_ONLY_LOCAL", "READ_ONLY_REMOTE", "WRITE_REMOTE"}
     assert _decorator_problems(write_tool, with_write_preset) == []
     assert _decorator_problems(write_tool) == [ANNOTATIONS_PROBLEM]
+
+
+def test_every_tool_docstring_has_decision_tree_and_examples() -> None:
+    """Every core and module tool must state when to use it, when not to, and give concrete call examples."""
+    problems: list[str] = []
+    for path in _tool_modules():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for problem in _docstring_problems(tree):
+            problems.append(f"{path.name}::{problem}")
+    assert problems == []
+
+
+_FIVE_EXAMPLES = "\n".join(f"- tool(arg={i}) - Przykład {i}" for i in range(1, 6))
+_FOUR_EXAMPLES = "\n".join(f"- tool(arg={i}) - Przykład {i}" for i in range(1, 5))
+
+
+@pytest.mark.parametrize(
+    ("docstring", "sync", "expected"),
+    [
+        pytest.param(
+            None,
+            False,
+            [
+                "tool: docstring must contain 'Kiedy użyć:'",
+                "tool: docstring must contain 'Kiedy NIE używać:'",
+                "tool: docstring must list at least 5 examples starting with '- tool(' (found 0)",
+            ],
+            id="missing-docstring",
+        ),
+        pytest.param(
+            f"Opis narzędzia.\n\nKiedy NIE używać: Gdy jest inne.\n\nPrzykłady:\n{_FIVE_EXAMPLES}",
+            False,
+            ["tool: docstring must contain 'Kiedy użyć:'"],
+            id="missing-when-to-use",
+        ),
+        pytest.param(
+            f"Opis narzędzia.\n\nKiedy użyć: Gdy trzeba.\n\nPrzykłady:\n{_FIVE_EXAMPLES}",
+            False,
+            ["tool: docstring must contain 'Kiedy NIE używać:'"],
+            id="missing-when-not-to-use",
+        ),
+        pytest.param(
+            f"Opis.\n\nKiedy użyć: Tak.\nKiedy NIE używać: Nie.\n\nPrzykłady:\n{_FOUR_EXAMPLES}",
+            False,
+            ["tool: docstring must list at least 5 examples starting with '- tool(' (found 4)"],
+            id="too-few-examples",
+        ),
+        pytest.param(
+            "Synchroniczne narzędzie bez drzewa decyzyjnego.",
+            True,
+            [
+                "tool: docstring must contain 'Kiedy użyć:'",
+                "tool: docstring must contain 'Kiedy NIE używać:'",
+                "tool: docstring must list at least 5 examples starting with '- tool(' (found 0)",
+            ],
+            id="sync-handler-without-tree-or-examples",
+        ),
+    ],
+)
+def test_the_docstring_guard_can_actually_fail(docstring: str | None, sync: bool, expected: list[str]) -> None:
+    """Guard the guard: missing markers, too few examples, and sync handlers must fail."""
+    assert _docstring_problems(_tool_module_with_docstring(docstring, sync=sync)) == expected
+
+
+@pytest.mark.parametrize(
+    "docstring",
+    [
+        pytest.param(
+            f"Opis.\n\nKiedy użyć: Gdy trzeba.\nKiedy NIE używać: Gdy nie trzeba.\n\nPrzykłady:\n{_FIVE_EXAMPLES}",
+            id="inline-tree",
+        ),
+        pytest.param(
+            "\n".join(
+                [
+                    "Opis.",
+                    "",
+                    "Kiedy użyć:",
+                    "- Gdy trzeba.",
+                    "- Gdy chcesz sprawdzić.",
+                    "",
+                    "Kiedy NIE używać:",
+                    "- Gdy jest lepsze narzędzie.",
+                    "",
+                    "Przykłady:",
+                    _FIVE_EXAMPLES,
+                ]
+            ),
+            id="bulleted-tree",
+        ),
+    ],
+)
+def test_the_docstring_guard_accepts_inline_and_bulleted_trees(docstring: str) -> None:
+    """Both inline and bulleted decision trees with at least five examples must pass."""
+    assert _docstring_problems(_tool_module_with_docstring(docstring)) == []
 
 
 # --- source modules -------------------------------------------------------------------------------

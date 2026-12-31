@@ -70,7 +70,21 @@ def register(mcp: MCPServer[AppContext]) -> None:
         Oblicz daty na potrzeby prawne (np. terminy, daty wejścia w życie, vacatio legis).
 
         Dodaje lub odejmuje dni, miesiące i lata od daty bazowej (lub dzisiejszej).
-        Wartości dodatnie = przyszłość, ujemne = przeszłość.
+        Wartości dodatnie = przyszłość, ujemne = przeszłość. Narzędzie wykonuje wyłącznie
+        czystą arytmetykę kalendarzową — nie uwzględnia weekendów, dni ustawowo wolnych od
+        pracy ani reguł przesuwania terminów z art. 115 KC czy art. 57 § 4 KPA.
+
+        Kiedy użyć:
+        - Do szybkich obliczeń kalendarzowych (dodanie/odjęcie dni, miesięcy lub lat,
+          orientacyjne vacatio legis, wyznaczenie daty bazowej dla innego zapytania).
+
+        Kiedy NIE używać:
+        - Do wiążącego wyznaczania terminów procesowych lub materialnoprawnych z uwzględnieniem
+          weekendów, świąt i reguł przesuwania z art. 115 KC / art. 57 § 4 KPA
+          (narzędzie liczy wyłącznie czystą datę kalendarzową).
+        - Aby sprawdzić faktyczne daty ogłoszenia, wejścia w życie lub uchylenia aktu
+          → użyj get_act_details.
+        - Aby wyszukać akty prawne w zakresie dat → użyj track_legal_changes lub search_legal_acts.
 
         Przykłady:
         - calculate_legal_date(days=14) - Termin 14 dni od dziś (np. termin na odwołanie)

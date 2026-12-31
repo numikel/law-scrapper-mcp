@@ -70,6 +70,17 @@ def register(mcp: MCPServer[AppContext]) -> None:
         Wyniki zapisywane są do result_set_id — użyj filter_results aby je zawęzić
         (np. po typie dokumentu lub wzorcem regex w tytule).
 
+        Kiedy użyć:
+        - Gdy chcesz sprawdzić nowe publikacje lub zmiany w prawie w zadanym przedziale dat
+          (opcjonalnie zawężone słowami kluczowymi lub wydawcą).
+
+        Kiedy NIE używać:
+        - Aby sprawdzić, co zmieniło lub uchyliło konkretny akt → użyj analyze_act_relationships.
+        - Aby wyszukać akty po tytule, typie, obowiązywaniu (in_force) lub datach wejścia w życie
+          → użyj search_legal_acts.
+        - Aby przeglądać cały rocznik wydawcy bez filtra dat → użyj browse_acts.
+        - Aby porównać metadane dwóch konkretnych aktów → użyj compare_acts.
+
         Przykłady:
         - track_legal_changes(date_from="2025-01-01") - Zmiany od początku 2025
         - track_legal_changes(date_from="2024-01-01", date_to="2024-12-31") - Zmiany w 2024

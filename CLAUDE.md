@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Law Scrapper MCP v4.7.3 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.4.1`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
+Law Scrapper MCP v4.7.4 is a modular Python MCP server that exposes 13 tools for searching and analyzing Polish legal acts from the Sejm API (`api.sejm.gov.pl/eli/`). Built with the official Python MCP SDK (`mcp[cli]==2.4.1`, `MCPServer[AppContext]`), it supports STDIO (default) and stateless Streamable HTTP at `/mcp` on port 7683.
 
 ## Development commands
 
@@ -102,9 +102,10 @@ upper clamp on `limit`, because the value reaches `api.sejm.gov.pl` unchanged.
 
 - Toolchain (Python version, build backend, dependencies): `pyproject.toml`
 - All tool parameters use `typing.Annotated` with description strings in Polish
-- Each tool has `meta` tags for categorization and at least 5 usage examples in docstrings
-- Every new tool needs a "Kiedy użyć" / "Kiedy NIE używać" decision tree in its docstring; no test
-  enforces it, and five older tools still lack one
+- Each tool has `meta` tags for categorization, a Polish `"Kiedy użyć:"` / `"Kiedy NIE używać:"`
+  decision tree, and at least 5 usage examples (`- <tool_name>(...`) in its docstring;
+  `tests/unit/test_tool_architecture.py` enforces the decision tree and example count on every
+  core and source-module tool
 - Each tool passes a Polish `title=` and one annotation preset from `tools/annotations.py`
   (`READ_ONLY_REMOTE` when it calls `api.sejm.gov.pl`, `READ_ONLY_LOCAL` otherwise);
   `tests/unit/test_tool_architecture.py` rejects a decorator without both. A tool that

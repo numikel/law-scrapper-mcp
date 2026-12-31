@@ -2,7 +2,7 @@
 
 ## Overview
 
-Test suite for Law Scrapper MCP v4.7.3, covering models, services, stores, the Sejm API
+Test suite for Law Scrapper MCP v4.7.4, covering models, services, stores, the Sejm API
 client and its egress controls, authentication, the HTTP surface, the 13 tools, pagination
 contracts, and the real MCP transports.
 
@@ -144,7 +144,7 @@ tests/
 │   ├── test_paginated_tool_outputs.py  # Every paginated output model requires `page_info`
 │   ├── test_publisher_discovery_server.py # Publisher discovery through the real tools with a fake module that describes its publishers: the listing after DU and MP and its hint, a name reaching the source and never the Sejm, an unknown value refused whole (also for a long input), DU/MP in any case still going to the Sejm, and 4.4.2 behaviour with no module
 │   ├── test_publisher_sentence.py      # The sentence about source publishers is the same in the three search tools, and the metadata tool no longer claims the publishers are only DU and MP
-│   ├── test_rate_limit.py              # Inbound per-client token bucket in http/: 429 + Retry-After, refill, loopback-only /health exemption
+│   ├── test_rate_limit.py              # Inbound per-client token bucket in http/: 429 + Retry-After, refill, direct loopback GET/HEAD-only /health exemption (proxied loopback requests with forwarding headers and other methods are metered), unconditional credential stripping on /health
 │   ├── test_readme_tool_table.py       # README tool-properties table matches the live `tools/list` (title, readOnlyHint, openWorldHint)
 │   ├── test_release_scripts.py         # scripts/git_release_info.py and scripts/check_release.py; `--sync-version` rewrites the root and every released module (version, core pin, uv.lock line), never reference, and writes nothing when one module has no core requirement
 │   ├── test_response_enrichment.py     # Search/browse hint generation, pagination hints naming their tool
@@ -160,7 +160,7 @@ tests/
 │   ├── test_source_module_server.py    # `build_app` tool-name checks, module start/stop order around the egress hub, `module_state`, startup INFO and WARNING lines
 │   ├── test_source_outage_isolation.py # Needs no module distribution: two fake modules and a mocked Sejm on the real server; a 502 opens only that source's breaker (named by label, host and response text kept out), 401/403/451 give the refusal message after one request, and the other source and a Sejm-backed tool keep answering
 │   ├── test_static_token_verifier.py   # Bearer mode: constant-time compare, empty secret refused, prefix rejected
-│   ├── test_tool_architecture.py       # Tools are thin adapters: typed context accessor, one awaited call, no user-facing formatting; every `@mcp.tool` carries a `title=` and an annotation preset; imports point only down the `models` → `client` → `services` → `tools` layers; the same rules run over every `modules/*/src/law_scrapper_mcp_*/tools/` package, module tools may not import `httpx` or the core `client/`, and the core may not import a `law_scrapper_mcp_*` package
+│   ├── test_tool_architecture.py       # Tools are thin adapters: typed context accessor, one awaited call, no user-facing formatting; every `@mcp.tool` carries a `title=`, an annotation preset, `"Kiedy użyć:"` / `"Kiedy NIE używać:"` docstring markers, and ≥5 usage examples; imports point only down the `models` → `client` → `services` → `tools` layers; the same rules run over every `modules/*/src/law_scrapper_mcp_*/tools/` package, module tools may not import `httpx` or the core `client/`, and the core may not import a `law_scrapper_mcp_*` package
 │   ├── test_tool_descriptions.py       # MCP-visible descriptions: every parameter described, limit semantics documented, typed outputs
 │   ├── test_client/
 │   │   ├── conftest.py                 # FakeClock + `clock` and `waits` fixtures shared by the egress suites
